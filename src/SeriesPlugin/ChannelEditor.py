@@ -1,53 +1,38 @@
-# -*- coding: utf-8 -*-
-from .__init__ import _
+# SeriesPlugin for Enigma2, (c) 2012 betonme and contributors
+# License: GPLv2 or later, see the file LICENSE
 
-import os
+from os.path import join
+from threading import Thread
+from twisted.internet import reactor
 
-from Components.ActionMap import ActionMap, HelpableActionMap
-from Components.MenuList import MenuList
-from Components.Button import Button
-from Screens.Screen import Screen
+from enigma import BT_KEEP_ASPECT_RATIO, BT_SCALE, RT_HALIGN_LEFT, RT_VALIGN_CENTER, eListboxPythonMultiContent, gFont
 
-from Tools.BoundFunction import boundFunction
-from Components.config import config
-
-from Screens.HelpMenu import HelpableScreen
-from Screens.ChoiceBox import ChoiceBox
-from Screens.MessageBox import MessageBox
-
-from enigma import eListboxPythonMultiContent, gFont, RT_HALIGN_LEFT, loadPNG, RT_VALIGN_CENTER
-from Tools.Directories import resolveFilename, SCOPE_PLUGINS, SCOPE_CURRENT_PLUGIN
 from skin import parseFont
 
-try:
-	from skin import TemplatedListFonts
-except ImportError:
-	TemplatedListFonts = None
+from Components.ActionMap import HelpableActionMap
+from Components.Button import Button
+from Components.config import config
+from Components.MenuList import MenuList
+from Screens.ChoiceBox import ChoiceBox
+from Screens.HelpMenu import HelpableScreen
+from Screens.MessageBox import MessageBox
+from Screens.Screen import Screen
+from Tools.BoundFunction import boundFunction
+from Tools.LoadPixmap import LoadPixmap
 
-from difflib import SequenceMatcher
-
-#Internal
-from .Channels import ChannelsBase, buildSTBchannellist, unifyChannel, getTVBouquets, lookupChannelByReference
+from . import PLUGINPATH, _
 from .Logger import log
-from .WebChannels import WebChannels
-
-# Constants
-PIXMAP_PATH = resolveFilename(SCOPE_CURRENT_PLUGIN, "Extensions/SeriesPlugin/Images/")
-
-colorRed = 0xf23d21
-colorGreen = 0x389416
-colorBlue = 0x0064c7
-colorYellow = 0xbab329
-colorWhite = 0xffffff
+from .SerienServer import ServerError
+from .SeriesPlugin import seriesPlugin
 
 
 class MatchList(MenuList):
-	"""Defines a simple Component to show Timer name"""
+	"""Rows with icon, channel of the receiver and channels of the server. The columns are attributes of the widget."""
+
+	COLUMNS = {"itemHeight": 1, "iconPosX": 0, "iconPosY": 1, "iconSize": 1, "colWidthStb": 0, "colWidthWeb": 0, "margin": 0}  # 0 = horizontal, 1 = vertical
 
 	def __init__(self):
 		MenuList.__init__(self, [], enableWrapAround=True, content=eListboxPythonMultiContent)
-
-		self.listFont = None
 		self.itemHeight = 30
 		self.iconPosX = 8
 		self.iconPosY = 8
@@ -55,380 +40,207 @@ class MatchList(MenuList):
 		self.colWidthStb = 300
 		self.colWidthWeb = 250
 		self.margin = 5
-
-		self.l.setBuildFunc(self.buildListboxEntry)
-
-		global TemplatedListFonts
-		if TemplatedListFonts is not None:
-			tlf = TemplatedListFonts()
-			self.l.setFont(0, gFont(tlf.face(tlf.MEDIUM), tlf.size(tlf.MEDIUM)))
-		else:
-			self.l.setFont(0, gFont('Regular', 20))
+		self.icons = [LoadPixmap(join(PLUGINPATH, "Images", f"{x}.png")) for x in ("minus", "plus")]
+		self.l.setBuildFunc(self.buildEntry)
+		self.l.setFont(0, gFont("Regular", 20))
+		self.l.setItemHeight(self.itemHeight)
 
 	def applySkin(self, desktop, parent):
-		# This is a very bad way to get the skin attributes
-		# This function is called for every skin element, we should parse the attributes depending on the element name
-		attribs = []
-		if self.skinAttributes is not None:
-			for (attrib, value) in self.skinAttributes:
-				if attrib == "font":
-					self.listFont = parseFont(value, ((1, 1), (1, 1)))
-					self.l.setFont(0, self.listFont)
-				elif attrib == "itemHeight":
-					self.itemHeight = int(value)
-					self.l.setItemHeight(self.itemHeight)
-				elif attrib == "iconPosX":
-					self.iconPosX = int(value)
-				elif attrib == "iconPosY":
-					self.iconPosY = int(value)
-				elif attrib == "iconSize":
-					self.iconSize = int(value)
-				elif attrib == "colWidthStb":
-					self.colWidthStb = int(value)
-				elif attrib == "colWidthWeb":
-					self.colWidthWeb = int(value)
-				elif attrib == "margin":
-					self.margin = int(value)
-				else:
-					attribs.append((attrib, value))
-		self.skinAttributes = attribs
+		attributes = []
+		scale = getattr(parent, "scale", ((1, 1), (1, 1)))
+		for name, value in self.skinAttributes or []:
+			if name == "font":
+				self.l.setFont(0, parseFont(value, scale))
+			elif name in self.COLUMNS:
+				factor, divisor = scale[self.COLUMNS[name]]
+				setattr(self, name, int(value) * factor // divisor)
+			else:
+				attributes.append((name, value))
+		self.l.setItemHeight(self.itemHeight)
+		self.skinAttributes = attributes
 		return MenuList.applySkin(self, desktop, parent)
 
-	def buildListboxEntry(self, stbSender, webSender, serviceref, status):
-
-		size = self.l.getItemSize()
-
-		if int(status) == 0:
-			imageStatus = os.path.join(PIXMAP_PATH, "minus.png")
-		else:
-			imageStatus = os.path.join(PIXMAP_PATH, "plus.png")
-
-		items = [(stbSender, webSender, serviceref, status), ]
-
-		pos = self.margin + self.iconPosX
-		items.append((eListboxPythonMultiContent.TYPE_PIXMAP_ALPHATEST, pos, self.iconPosY, self.iconSize, self.iconSize, loadPNG(imageStatus)))
-
-		pos += self.iconSize + self.margin
-		items.append((eListboxPythonMultiContent.TYPE_TEXT, pos, 0, self.colWidthStb, self.itemHeight, 0, RT_HALIGN_LEFT | RT_VALIGN_CENTER, stbSender))
-
-		pos += self.colWidthStb + self.margin
-		items.append((eListboxPythonMultiContent.TYPE_TEXT, pos, 0, self.colWidthWeb, self.itemHeight, 0, RT_HALIGN_LEFT | RT_VALIGN_CENTER, webSender))
-
-		pos += self.colWidthWeb + self.margin
-		items.append((eListboxPythonMultiContent.TYPE_TEXT, pos, 0, size.width() - pos, self.itemHeight, 0, RT_HALIGN_LEFT | RT_VALIGN_CENTER, "", colorYellow))
-
-		return items
+	def buildEntry(self, name, web, reference):
+		position = self.margin + self.iconPosX
+		entry = [None, (eListboxPythonMultiContent.TYPE_PIXMAP_ALPHABLEND, position, self.iconPosY, self.iconSize, self.iconSize, self.icons[1 if web else 0], None, None, BT_SCALE | BT_KEEP_ASPECT_RATIO)]
+		position += self.iconSize + self.margin
+		entry.append((eListboxPythonMultiContent.TYPE_TEXT, position, 0, self.colWidthStb, self.itemHeight, 0, RT_HALIGN_LEFT | RT_VALIGN_CENTER, name))
+		position += self.colWidthStb + self.margin
+		entry.append((eListboxPythonMultiContent.TYPE_TEXT, position, 0, self.colWidthWeb, self.itemHeight, 0, RT_HALIGN_LEFT | RT_VALIGN_CENTER, " / ".join(web)))
+		return entry
 
 
-class ChannelEditor(Screen, HelpableScreen, ChannelsBase, WebChannels):
+class ChannelEditor(Screen, HelpableScreen):
+	"""Assigns the channels of the receiver to the channels of the SerienServer.
 
-	skinfile = os.path.join(resolveFilename(SCOPE_PLUGINS), "Extensions/SeriesPlugin/Skins/ChannelEditor.xml")
-	skin = open(skinfile).read()
+	For skinners: "list" with the additional attributes itemHeight, iconPosX, iconPosY, iconSize, colWidthStb, colWidthWeb
+	and margin, "key_red" to "key_blue"."""
+
+	# Old names of the attributes: OpenViX does not know the new ones.
+	skin = """
+	<screen name="SeriesPluginChannelEditor" position="center,center" size="1100,600" resolution="1280,720">
+		<widget name="list" position="10,10" size="1080,520" font="Regular;20" itemHeight="40" iconPosX="8" iconPosY="12" iconSize="16" colWidthStb="400" colWidthWeb="600" margin="8" scrollbarMode="showOnDemand" />
+		<widget name="key_red" position="10,550" size="200,40" font="Regular;20" valign="center" halign="center" backgroundColor="#009f1313" foregroundColor="#00ffffff" />
+		<widget name="key_green" position="220,550" size="200,40" font="Regular;20" valign="center" halign="center" backgroundColor="#001f771f" foregroundColor="#00ffffff" />
+		<widget name="key_yellow" position="430,550" size="200,40" font="Regular;20" valign="center" halign="center" backgroundColor="#00a08500" foregroundColor="#00ffffff" />
+		<widget name="key_blue" position="640,550" size="200,40" font="Regular;20" valign="center" halign="center" backgroundColor="#0018188b" foregroundColor="#00ffffff" />
+	</screen>"""
 
 	def __init__(self, session):
 		Screen.__init__(self, session)
 		HelpableScreen.__init__(self)
-		ChannelsBase.__init__(self)
-		WebChannels.__init__(self)
-
-		self.session = session
-
 		self.skinName = ["SeriesPluginChannelEditor"]
-
-		log.debug("ChannelEditor")
-
-		from .plugin import NAME, VERSION
-		self.setup_title = NAME + " " + _("Channel Editor") + " " + VERSION
-
-		# Buttons
 		self["key_red"] = Button(_("Cancel"))
-		self["key_green"] = Button(_("OK"))
-		self["key_blue"] = Button(_("Remove"))
+		self["key_green"] = Button(_("Save"))
 		self["key_yellow"] = Button(_("Auto match"))
-
-		# Define Actions
-		self["actions_1"] = HelpableActionMap(self, "SetupActions", {
-			"ok": (self.keyAdd, _("Show popup to add Stb Channel")),
+		self["key_blue"] = Button(_("Remove"))
+		self["list"] = MatchList()
+		self["actions"] = HelpableActionMap(self, ["SetupActions", "ColorActions"], {
+			"ok": (self.keyAdd, _("Select the channel of the SerienServer")),
 			"cancel": (self.keyCancel, _("Cancel and close")),
-			"deleteForward": (self.keyResetChannelMapping, _("Reset channels")),
-		}, -1)
-		self["actions_2"] = HelpableActionMap(self, "DirectionActions", {
-			"left": (self.keyLeft, _("Previeous page")),
-			"right": (self.keyRight, _("Next page")),
-			"up": (self.keyUp, _("One row up")),
-			"down": (self.keyDown, _("One row down")),
-		}, -1)
-		self["actions_3"] = HelpableActionMap(self, "ChannelSelectBaseActions", {
-			"nextBouquet": (self.nextBouquet, _("Next bouquet")),
-			"prevBouquet": (self.prevBouquet, _("Previous bouquet")),
-		}, -1)
-		self["actions_4"] = HelpableActionMap(self, "ColorActions", {
+			"deleteForward": (self.keyReset, _("Reset channels")),
 			"red": (self.keyCancel, _("Cancel and close")),
 			"green": (self.keySave, _("Save and close")),
-			"blue": (self.keyRemove, _("Remove channel")),
-			"yellow": (self.tryToMatchChannels, _("Auto match")),
-		}, -2)  # higher priority
+			"yellow": (self.keyMatch, _("Auto match")),
+			"blue": (self.keyRemove, _("Remove channel"))
+		}, -2)
+		self["bouquetActions"] = HelpableActionMap(self, ["ChannelSelectBaseActions"], {
+			"nextBouquet": (boundFunction(self.changeBouquet, 1), _("Next bouquet")),
+			"prevBouquet": (boundFunction(self.changeBouquet, -1), _("Previous bouquet"))
+		}, -1)
+		seriesPlugin.channels.load()
+		self.assigned = {x: (name, web[:]) for x, (name, web) in seriesPlugin.channels.assigned.items()}  # A copy, only saved with green.
+		self.changed = False
+		self.bouquet = config.plugins.seriesplugin.bouquet_main.value
+		self.receiverChannels = []
+		self.webChannels = []
+		self.error = ""
+		self.opened = True
+		self.onLayoutFinish.append(self.start)
+		self.onClose.append(self.closed)
 
-		self.helpList[0][2].sort()
+	def closed(self):
+		self.opened = False
 
-		self["helpActions"] = ActionMap(["HelpActions", ], {
-			"displayHelp": self.showHelp
-		}, 0)
+	def start(self):
+		self.readBouquet()
+		self.setTitle(_("Load Web channels for bouquet %s") % self.bouquet)
+		Thread(target=self.loadWebChannels, name="SeriesPluginChannels", daemon=True).start()
 
-		self['list'] = MatchList()
-		self['list'].show()
+	def loadWebChannels(self):  # In the thread.
+		try:
+			result = (seriesPlugin.server.getWebChannels(), "")
+		except ServerError as err:
+			result = ([], str(err))
+		reactor.callFromThread(self.webChannelsLoaded, *result)
 
-		self.stbChlist = []
-		self.webChlist = []
-		self.stbToWebChlist = []
+	def webChannelsLoaded(self, webChannels, error):
+		if getattr(self, "opened", False):  # The attributes are removed when the screen is closed.
+			self.webChannels = webChannels
+			self.error = "" if webChannels else error or _("Problem during loading Webchannels")
+			self.updateTitle()
+			if self.error:
+				self.session.open(MessageBox, self.error, MessageBox.TYPE_ERROR)
+			elif not self.assigned:
+				self.session.open(MessageBox, _("If You are using SD and HD channels in parallel, You have to match both channels separately!"), MessageBox.TYPE_INFO)
 
-		self.bouquet = None
+	def updateTitle(self):
+		self.setTitle(f"{_('Channel Editor')}: {self.bouquet or _('All bouquets')}")
 
-		self.onLayoutFinish.append(self.readChannels)
-		self.onShown.append(self.showMessage)
+	def readBouquet(self):
+		self.receiverChannels = seriesPlugin.channels.getReceiverChannels(self.bouquet)
+		self.updateList()
 
-	def showMessage(self):
-		if self.showMessage in self.onShown:
-			self.onShown.remove(self.showMessage)
-			self.session.open(MessageBox, _("If You are using SD and HD channels in parallel, You have to match both channels separately!"), MessageBox.TYPE_INFO)
+	def updateList(self):
+		index = self["list"].getSelectedIndex()
+		self["list"].setList([(name, tuple(self.assigned.get(reference, ("", []))[1]), reference) for name, reference in self.receiverChannels])
+		self["list"].moveToIndex(index if index < len(self.receiverChannels) else 0)
 
-	def readChannels(self, bouquet=None):
-		self.stbToWebChlist = []
+	def changeBouquet(self, direction):
+		bouquets = [name for reference, name in seriesPlugin.channels.getBouquets()]
+		if bouquets:
+			if self.bouquet in bouquets:
+				self.bouquet = bouquets[(bouquets.index(self.bouquet) + direction) % len(bouquets)]
+			else:
+				self.bouquet = bouquets[0 if direction > 0 else -1]
+			self.readBouquet()
+			self["list"].moveToIndex(0)
+			self.updateTitle()
 
-		if bouquet is None:
-			self.bouquet = config.plugins.seriesplugin.bouquet_main.value
-			self.stbChlist = []
-		elif bouquet != self.bouquet:
-			self.bouquet = bouquet
-			self.stbChlist = []
+	# Assignment
 
-		if not self.stbChlist:
-			self.loadStbChannels()
+	def keyMatch(self):
+		if self.webChannels or self.error:  # Otherwise they are still being loaded.
+			self.matchChannels()
 
-		if not self.webChlist:
-			self.loadWebChannels()
-
-		self.showChannels()
-
-	def loadStbChannels(self):
-		self.setTitle(_("Load STB channels for bouquet") + " " + self.bouquet)
-		log.debug("Load STB")
-		self.stbChlist = buildSTBchannellist(self.bouquet)
-
-	def loadWebChannels(self):
-		self.setTitle(_("Load Web channels for bouquet") + " " + self.bouquet)
-		log.debug("Load Web channels")
-		data = self.getWebChannels()
-		if data:
-			temp = [(x, unifyChannel(x)) for x in data]
-		else:
-			self.setTitle(_("Problem during loading Webchannels"))
-			temp = []
-		self.webChlist = sorted(temp, key=lambda tup: tup[0])
-
-	def getChannelByRef(self, ref):
-		if self.stbChlist:
-			for servicename, serviceref, uservicename in self.stbChlist:
-				if serviceref == ref:
-					return servicename
-		return ""
-
-	def showChannels(self):
-		self.setTitle(_("STB- / Web-Channel for bouquet:") + " " + self.bouquet)
-		if len(self.stbChlist) != 0:
-			for servicename, serviceref, uservicename in self.stbChlist:
-				#log.debug("servicename", servicename, uservicename)
-
-				webSender = lookupChannelByReference(serviceref)
-				if webSender is not False:
-					self.stbToWebChlist.append((servicename, ' / '.join(webSender), serviceref, "1"))
-
-				else:
-					self.stbToWebChlist.append((servicename, "", serviceref, "0"))
-
-		if len(self.stbToWebChlist) != 0:
-			self['list'].setList(self.stbToWebChlist)
-		else:
-			log.debug("Error creating webChlist..")
-			self.setTitle(_("Error check log file"))
-
-	def tryToMatchChannels(self):
-		self.setTitle(_("Channel matching..."))
-		self.stbToWebChlist = []
-		sequenceMatcher = SequenceMatcher(" ".__eq__, "", "")
-
-		if len(self.stbChlist) != 0:
-			for servicename, serviceref, uservicename in self.stbChlist:
-				#log.debug("servicename", servicename, uservicename)
-
-				webSender = lookupChannelByReference(serviceref)
-				if webSender is not False:
-					self.stbToWebChlist.append((servicename, ' / '.join(webSender), serviceref, "1"))
-
-				else:
-					if len(self.webChlist) != 0:
-						match = ""
-						ratio = 0
-						for webSender, uwebSender in self.webChlist:
-							#log.debug("webSender", webSender, uwebSender)
-							if uwebSender in uservicename or uservicename in uwebSender:
-
-								sequenceMatcher.set_seqs(uservicename, uwebSender)
-								newratio = sequenceMatcher.ratio()
-								if newratio > ratio:
-									log.debug("possible match", servicename, uservicename, webSender, uwebSender, ratio)
-									ratio = newratio
-									match = webSender
-
-						if ratio > 0:
-							log.debug("match", servicename, uservicename, match, ratio)
-							self.stbToWebChlist.append((servicename, match, serviceref, "1"))
-							self.addChannel(serviceref, servicename, match)
-
-						else:
-							self.stbToWebChlist.append((servicename, "", serviceref, "0"))
-
-					else:
-						self.stbToWebChlist.append((servicename, "", serviceref, "0"))
-
-		if len(self.stbToWebChlist) != 0:
-			self['list'].setList(self.stbToWebChlist)
-		else:
-			log.debug("Error creating webChlist..")
-			self.setTitle(_("Error check log file"))
-
-	def getIndexOfWebSender(self, webSender):
-		for pos, webCh in enumerate(self.webChlist):
-			if (webCh[0] == webSender):
-				return pos
-		return 0
+	def matchChannels(self):
+		counter = 0
+		findMatch = seriesPlugin.channels.getMatcher(self.webChannels)
+		for name, reference in self.receiverChannels:
+			web = None if reference in self.assigned else findMatch(name)
+			if web:
+				log.debug("Channel match:", name, web)
+				self.assigned[reference] = (name, [web])
+				self.changed = True
+				counter += 1
+		self.updateList()
+		self.session.open(MessageBox, self.error or _("Assigned channels: %d") % counter, MessageBox.TYPE_ERROR if self.error else MessageBox.TYPE_INFO, 5)
 
 	def keyAdd(self):
-		check = self['list'].getCurrent()
-		if check is None:
-			log.debug("list empty")
-			return
-		else:
-			idx = 0
-			servicename, webSender, serviceref, state = check
-			idx = 0
-			if webSender:
-				idx = self.getIndexOfWebSender(self.webChlist)
-			log.debug("keyAdd webSender", webSender, idx)
-			self.session.openWithCallback(boundFunction(self.addConfirm, servicename, serviceref, webSender), ChoiceBox, _("Add Web Channel"), self.webChlist, None, idx)
+		current = self["list"].getCurrent()
+		if current and self.webChannels:
+			name, web, reference = current
+			names = self.webChannels
+			selection = names.index(web[0]) if web and web[0] in names else 0
+			self.session.openWithCallback(boundFunction(self.channelSelected, name, reference), ChoiceBox, title=_("Add Web Channel"), list=[(x, x) for x in names], selection=selection)
 
-	def getIndexOfServiceref(self, serviceref):
-		for pos, stbWebChl in enumerate(self.stbToWebChlist):
-			if (stbWebChl[2] == serviceref):
-				return pos
-		return False
+	def channelSelected(self, name, reference, answer=None):
+		if answer:
+			web = self.assigned.get(reference, ("", []))[1]
+			if not web:
+				self.assign(name, reference, [answer[1]])
+			elif answer[1] not in web:
+				self.session.openWithCallback(boundFunction(self.addOrReplace, name, reference, answer[1]), MessageBox, _("Add channel (Yes) or replace it (No)"), MessageBox.TYPE_YESNO, default=False)
 
-	def addConfirm(self, servicename, serviceref, webSender, result):
-		if not result:
-			return
-		remote = result[0]
-		if webSender and remote == webSender:
-			log.debug("addConfirm skip already set", servicename, serviceref, remote, webSender)
-		elif servicename and serviceref and remote and not webSender:
-			idx = self.getIndexOfServiceref(serviceref)
-			log.debug("addConfirm", servicename, serviceref, remote, idx)
-			if idx is not False:
-				self.setTitle(_("Channel '- %(servicename)s - %(remote)s -' added.") % {'servicename': servicename, 'remote': remote})
-				self.addChannel(serviceref, servicename, remote)
-				self.stbToWebChlist[idx] = (servicename, remote, serviceref, "1")
-				self['list'].setList(self.stbToWebChlist)
-		elif servicename and serviceref and remote and webSender:
-			log.debug("add or replace", servicename, serviceref, remote, webSender)
-			self.session.openWithCallback(boundFunction(self.addOrReplace, servicename, serviceref, webSender, remote), MessageBox, _("Add channel (Yes) or replace it (No)"), MessageBox.TYPE_YESNO, default=False)
+	def addOrReplace(self, name, reference, web, answer):
+		self.assign(name, reference, [*self.assigned[reference][1], web] if answer else [web])
 
-	def addOrReplace(self, servicename, serviceref, webSender, remote, result):
-		idx = self.getIndexOfServiceref(serviceref)
-		log.debug("addOrReplace", servicename, serviceref, remote, webSender, idx)
-		if idx is False:
-			return
-
-		if result:
-			log.debug("add", servicename, serviceref, remote, webSender)
-			self.setTitle(_("Channel '- %(servicename)s - %(remote)s -' added.") % {'servicename': servicename, 'remote': remote})
-			self.addChannel(serviceref, servicename, remote)
-			self.stbToWebChlist[idx] = (servicename, webSender + " / " + remote, serviceref, "1")
-
-		else:
-			log.debug("replace", servicename, serviceref, remote, webSender)
-			self.setTitle(_("Channel '- %(servicename)s - %(remote)s -' replaced.") % {'servicename': servicename, 'remote': remote})
-			self.replaceChannel(serviceref, servicename, remote)
-			self.stbToWebChlist[idx] = (servicename, remote, serviceref, "1")
-
-		self['list'].setList(self.stbToWebChlist)
+	def assign(self, name, reference, web):
+		self.assigned[reference] = (name, web)
+		self.changed = True
+		self.updateList()
 
 	def keyRemove(self):
-		check = self['list'].getCurrent()
-		if check is None:
-			log.debug("keyRemove list empty")
-			return
-		else:
-			servicename, webSender, serviceref, state = check
-			log.debug("keyRemove", servicename, webSender, serviceref, state)
-			if serviceref:
-				#TODO handle multiple links/alternatives - show a choicebox
-				self.session.openWithCallback(boundFunction(self.removeConfirm, servicename, serviceref), MessageBox, _("Remove '%s'?") % servicename, MessageBox.TYPE_YESNO, default=False)
+		current = self["list"].getCurrent()
+		if current and current[2] in self.assigned:
+			self.session.openWithCallback(boundFunction(self.removeConfirmed, current[2]), MessageBox, _("Remove '%s'?") % current[0], MessageBox.TYPE_YESNO, default=False)
 
-	def removeConfirm(self, servicename, serviceref, answer):
-		if not answer:
-			return
-		if serviceref:
-			idx = self.getIndexOfServiceref(serviceref)
-			if idx is not False:
-				log.debug("removeConfirm", servicename, serviceref, idx)
-				self.setTitle(_("Channel '- %s -' removed.") % servicename)
-				self.removeChannel(serviceref)
-				self.stbToWebChlist[idx] = (servicename, "", serviceref, "0")
-				self['list'].setList(self.stbToWebChlist)
-
-	def keyResetChannelMapping(self):
-		self.session.openWithCallback(self.channelReset, MessageBox, _("Reset channel list?"), MessageBox.TYPE_YESNO)
-
-	def channelReset(self, answer):
+	def removeConfirmed(self, reference, answer):
 		if answer:
-			log.debug("channel-list reset...")
-			self.resetChannels()
-			self.stbChlist = []
-			self.webChlist = []
-			self.stbToWebChlist = []
-			self.readChannels()
+			del self.assigned[reference]
+			self.changed = True
+			self.updateList()
 
-	def keyLeft(self):
-		self['list'].pageUp()
+	def keyReset(self):
+		self.session.openWithCallback(self.resetConfirmed, MessageBox, _("Reset channel list?"), MessageBox.TYPE_YESNO, default=False)
 
-	def keyRight(self):
-		self['list'].pageDown()
-
-	def keyDown(self):
-		self['list'].down()
-
-	def keyUp(self):
-		self['list'].up()
-
-	def nextBouquet(self):
-		tvbouquets = getTVBouquets()
-		next = tvbouquets[0][1]
-		for tvbouquet in reversed(tvbouquets):
-			if tvbouquet[1] == self.bouquet:
-				break
-			next = tvbouquet[1]
-		self.readChannels(next)
-
-	def prevBouquet(self):
-		tvbouquets = getTVBouquets()
-		prev = tvbouquets[-1][1]
-		for tvbouquet in tvbouquets:
-			if tvbouquet[1] == self.bouquet:
-				break
-			prev = tvbouquet[1]
-		self.readChannels(prev)
+	def resetConfirmed(self, answer):
+		if answer:
+			self.changed = self.changed or bool(self.assigned)
+			self.assigned = {}
+			self.updateList()
 
 	def keySave(self):
-		self.close(ChannelsBase.channels_changed)
+		if self.changed:
+			seriesPlugin.channels.save(self.assigned)
+		self.close()
 
 	def keyCancel(self):
-		self.close(False)
+		if self.changed:
+			self.session.openWithCallback(self.cancelConfirmed, MessageBox, _("Really close without saving settings?"), MessageBox.TYPE_YESNO, default=False)
+		else:
+			self.close()
+
+	def cancelConfirmed(self, answer):
+		if answer:
+			self.close()

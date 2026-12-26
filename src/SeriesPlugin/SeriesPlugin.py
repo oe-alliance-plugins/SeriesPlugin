@@ -1,536 +1,204 @@
-# -*- coding: utf-8 -*-
-# by betonme @2012
+# SeriesPlugin for Enigma2, (c) 2012 betonme and contributors
+# License: GPLv2 or later, see the file LICENSE
 
-import re
-
-import os
-
-from time import localtime, strftime
-from datetime import datetime
-
-# Localization
-from . import _
+from collections import deque
+from json import dump, load
+from os.path import getmtime
+from threading import Lock, Thread
+from twisted.internet import reactor
 
 from Components.config import config
+from Tools.Directories import SCOPE_CONFIG, resolveFilename
 
-from enigma import eServiceCenter, ePythonMessagePump
-
-# Plugin framework
-from .Modules import Modules
-
-# Tools
-from Tools.Directories import resolveFilename, SCOPE_PLUGINS
-from Tools.Notifications import AddPopup
-from Screens.MessageBox import MessageBox
-
-# Plugin internal
+from . import _, __version__
+from .Channels import Channels
 from .Logger import log
-from .Channels import ChannelsBase
-from .XMLTVBase import XMLTVBase
-from .ThreadQueue import ThreadQueue
-from threading import Thread
+from .Refactor import Refactor
+from .SerienServer import SerienServer
 
 
-#from enigma import ePythonMessagePump
+class Aliases:
+	"""Other names for series: the name in the EPG and the name the SerienServer knows."""
 
+	DEFAULT = {"NCIS": "Navy CIS"}
 
-try:
-	if (config.plugins.autotimer.timeout.value == 1):
-		config.plugins.autotimer.timeout.value = 5
-		config.plugins.autotimer.save()
-except Exception:
-	pass
+	def __init__(self):
+		self.path = resolveFilename(SCOPE_CONFIG, "seriesplugin_aliases.json")
+		self.loaded = None
+		self.names = dict(self.DEFAULT)
 
-
-# Constants
-AUTOTIMER_PATH = os.path.join(resolveFilename(SCOPE_PLUGINS), "Extensions/AutoTimer/")
-SERIESPLUGIN_PATH = os.path.join(resolveFilename(SCOPE_PLUGINS), "Extensions/SeriesPlugin/")
-
-# Globals
-instance = None
-
-CompiledRegexpNonDecimal = re.compile(r'[^\d]')
-CompiledRegexpReplaceChars = None
-CompiledRegexpReplaceDirChars = re.compile(r'[^/\wäöüß\-_\. ]')
-
-
-def dump(obj):
-	for attr in dir(obj):
-		log.debug(" %s = %s" % (attr, getattr(obj, attr)))
-
-
-def getInstance():
-	global instance
-
-	if instance is None:
-
-		log.reinit()
-
-		from .plugin import VERSION
-
-		log.debug(" SERIESPLUGIN NEW INSTANCE " + VERSION)
-		log.debug(" ", strftime("%a, %d %b %Y %H:%M:%S", localtime()))
-
+	def load(self):
 		try:
-			from Components.SystemInfo import BoxInfo
-			log.debug(" DeviceName " + BoxInfo.getItem("model"))
-		except ImportError:
-			pass
+			modified = getmtime(self.path)
+			if modified != self.loaded:
+				with open(self.path, encoding="utf-8") as fd:
+					self.names = {str(x): str(y) for x, y in load(fd).items()}
+				self.loaded = modified
+		except FileNotFoundError:
+			self.loaded = None
+			self.names = dict(self.DEFAULT)
+		except (AttributeError, OSError, ValueError) as err:
+			log.exception(_("The file with the series names could not be read."), self.path, err)
+		return self.names
 
+	def get(self, name):
+		return {x.casefold(): y for x, y in self.load().items()}.get(name.strip().casefold(), "")
+
+	def set(self, name, alias):
+		names = {x: y for x, y in self.load().items() if x.casefold() != name.strip().casefold()}
+		if alias.strip():
+			names[name.strip()] = alias.strip()
+		self.save(names)
+
+	def save(self, names):
 		try:
-			from Components.About import about
-			log.debug(" EnigmaVersion " + about.getEnigmaVersionString().strip())
-			log.debug(" ImageVersion " + about.getVersionString().strip())
-		except ImportError:
-			pass
-
-		try:
-			#http://stackoverflow.com/questions/1904394/python-selecting-to-read-the-first-line-only
-			log.debug(" dreamboxmodel " + open("/proc/stb/info/model").readline().strip())
-			log.debug(" imageversion " + open("/etc/image-version").readline().strip())
-			log.debug(" imageissue " + open("/etc/issue.net").readline().strip())
-		except OSError:
-			pass
-
-		try:
-			for key, value in config.plugins.seriesplugin.dict().items():
-				log.debug(" config..%s = %s" % (key, str(value.value)))
-		except Exception:
-			pass
-
-		global CompiledRegexpReplaceChars
-		try:
-			if config.plugins.seriesplugin.replace_chars.value:
-				CompiledRegexpReplaceChars = re.compile('[' + config.plugins.seriesplugin.replace_chars.value.replace("\\", "\\\\\\\\") + ']')
-		except Exception:
-			log.exception(" Config option 'Replace Chars' is no valid regular expression")
-			CompiledRegexpReplaceChars = re.compile(r"[:\!/\\,\(\)'\?]")
-
-		# Check autotimer
-		try:
-			from Plugins.Extensions.AutoTimer.plugin import autotimer  # noqa F401
-			deprecated = False
-			try:
-				from Plugins.Extensions.AutoTimer.plugin import AUTOTIMER_VERSION
-				if int(AUTOTIMER_VERSION[0]) < 4:
-					deprecated = True
-			except ImportError:
-				AUTOTIMER_VERSION = "deprecated"
-				deprecated = True
-			log.debug(" AutoTimer: " + AUTOTIMER_VERSION)
-			if deprecated:
-				log.warning(_("Your autotimer is deprecated") + "\n" + _("Please update it"))
-		except ImportError:
-			log.debug(" AutoTimer: Not found")
-
-		# Check dependencies
-		start = True
-		import importlib.util
-		dependencies = ["difflib", "json", "re", "xml", "xmlrpc"]
-		for dependency in dependencies:
-			try:
-				spec = importlib.util.find_spec(dependency)
-				if spec is None:
-					log.error(f"Module {dependency} not found")
-			except ImportError:
-				start = False
-				log.error("Error missing dependency\npython3-" + dependency + "\n\nPlease install the missing python package manually")
-		if start:
-			instance = SeriesPlugin()
-
-	return instance
+			with open(self.path, "w", encoding="utf-8") as fd:
+				dump(names, fd, ensure_ascii=False, indent="\t", sort_keys=True)
+			self.loaded = None
+		except OSError as err:
+			log.exception(_("The file could not be written."), self.path, err)
 
 
-def stopWorker():
-	global instance
-	if instance is not None:
-		log.debug(" SERIESPLUGIN STOP WORKER")
-		instance.stop()
+class Lookup:
+	"""One episode to look up. With a result the server is not asked."""
 
-
-def resetInstance():
-	if config.plugins.seriesplugin.lookup_counter.isChanged():
-		config.plugins.seriesplugin.lookup_counter.save()
-
-	global instance
-	if instance is not None:
-		log.debug(" SERIESPLUGIN INSTANCE STOP")
-		instance.stop()
-		instance = None
-
-	from .Cacher import clearCache
-	clearCache()
-
-
-def refactorTitle(org_, data):
-	if CompiledRegexpReplaceChars:
-		org = CompiledRegexpReplaceChars.sub('', org_)
-		log.debug(" refactor title org", org_, org)
-	else:
-		org = org_
-	if data:
-		if config.plugins.seriesplugin.pattern_title.value and not config.plugins.seriesplugin.pattern_title.value == "Off" and not config.plugins.seriesplugin.pattern_title.value == "Disabled":
-			data["org"] = org
-			cust_ = config.plugins.seriesplugin.pattern_title.value.strip().format(**data)
-			cust = cust_.replace('&amp;', '&').replace('&apos;', "'").replace('&gt;', '>').replace('&lt;', '<').replace('&quot;', '"').replace('  ', ' ')
-			log.debug(" refactor title", cust_, cust)
-			#check if new title already exist in org on use org in pattern to avoid rename loop
-			if "{org:s}" in config.plugins.seriesplugin.pattern_title.value:
-				data["org"] = ""
-				cust1_ = config.plugins.seriesplugin.pattern_title.value.strip().format(**data)
-				cust1 = cust1_.replace('&amp;', '&').replace('&apos;', "'").replace('&gt;', '>').replace('&lt;', '<').replace('&quot;', '"').replace('  ', ' ')
-				log.debug(" refactor title without org", cust1)
-				if cust1 in org:
-					cust = org
-			return cust
-		else:
-			return org
-	else:
-		return org
-
-
-def checkIfTitleExistInDescription(org, data):
-	#check if use 'org' and 'title' in pattern and series-title already exist in org-description, then remove from org
-	if ("{org:s}" in config.plugins.seriesplugin.pattern_description.value) and ("{title:s}" in config.plugins.seriesplugin.pattern_description.value):
-		if data["title"].upper() in org.upper():
-			title_str = re.compile(data["title"], re.IGNORECASE)
-			org = title_str.sub("", org)
-	return org
-
-
-def refactorDescription(org_, data):
-	if CompiledRegexpReplaceChars:
-		org = CompiledRegexpReplaceChars.sub('', org_)
-		log.debug(" refactor desc org_, org", org_, org)
-	else:
-		org = org_
-	if data:
-		if config.plugins.seriesplugin.pattern_description.value and not config.plugins.seriesplugin.pattern_description.value == "Off" and not config.plugins.seriesplugin.pattern_description.value == "Disabled":
-			data["org"] = checkIfTitleExistInDescription(org, data)
-			cust_ = config.plugins.seriesplugin.pattern_description.value.strip().format(**data)
-			cust = cust_.replace("\n", " ").replace('&amp;', '&').replace('&apos;', "'").replace('&gt;', '>').replace('&lt;', '<').replace('&quot;', '"').replace('  ', ' ')
-			log.debug(" refactor desc cust_, cust", cust_, cust)
-			#check if new description already exist in org on use org in pattern to avoid rename loop
-			if "{org:s}" in config.plugins.seriesplugin.pattern_description.value:
-				data["org"] = ""
-				cust1_ = config.plugins.seriesplugin.pattern_description.value.strip().format(**data)
-				cust1 = cust1_.replace("\n", " ").replace('&amp;', '&').replace('&apos;', "'").replace('&gt;', '>').replace('&lt;', '<').replace('&quot;', '"').replace('  ', ' ')
-				log.debug(" refactor desc without org", cust1)
-				if cust1 in org:
-					cust = org
-			return cust
-		else:
-			return org
-	else:
-		return org
-
-
-def refactorDirectory(org, data):
-	dir = org
-	if data:
-		if config.plugins.seriesplugin.pattern_directory.value and not config.plugins.seriesplugin.pattern_directory.value == "Off" and not config.plugins.seriesplugin.pattern_directory.value == "Disabled":
-			data["org"] = org
-			data["home"] = "/media/hdd/movie"
-			cust_ = config.plugins.seriesplugin.pattern_directory.value.strip().format(**data)
-			cust_ = cust_.replace("\n", "").replace('&amp;', '&').replace('&apos;', "'").replace('&gt;', '>').replace('&lt;', '<').replace('&quot;', '"').replace("  ", " ").replace("//", "/")
-			dir = CompiledRegexpReplaceDirChars.sub(' ', cust_)
-			log.debug(" refactor dir", org, cust_, dir)
-		if dir and not os.path.exists(dir):
-			try:
-				os.makedirs(dir)
-			except OSError:
-				log.exception("makedirs exception", dir)
-	return dir
-
-
-def normalizeResult(result):
-	if result and isinstance(result, dict):
-		log.debug("normalize result")
-		title_ = result['title'].strip()
-		series_ = result['series'].strip()
-		season_ = result['season']
-		episode_ = result['episode']
-
-		if config.plugins.seriesplugin.cut_series_title.value and " - " in series_:
-			series_, sub_series_title = series_.split(" - ", 1)
-		result['rawseason'] = season_ or config.plugins.seriesplugin.default_season.value
-		result['rawepisode'] = episode_ or config.plugins.seriesplugin.default_episode.value
-		if season_:
-			result['season'] = int(CompiledRegexpNonDecimal.sub('', str(season_)) or config.plugins.seriesplugin.default_season.value or "0")
-		else:
-			result['season'] = int(config.plugins.seriesplugin.default_season.value) or 0
-		if episode_:
-			result['episode'] = int(CompiledRegexpNonDecimal.sub('', str(episode_)) or config.plugins.seriesplugin.default_episode.value or "0")
-		else:
-			result['episode'] = int(config.plugins.seriesplugin.default_episode.value) or 0
-
-		if CompiledRegexpReplaceChars:
-			title = CompiledRegexpReplaceChars.sub('', title_)
-			#log.debug(" normalize title", title_, title)
-			series = CompiledRegexpReplaceChars.sub('', series_)
-			#log.debug(" normalize series", series_, series)
-		else:
-			title = title_
-			series = series_
-		result['title'] = title
-		result['series'] = series
-		result['date'] = strftime("%d.%m.%Y", localtime(result['begin']))
-		result['time'] = strftime("%H:%M:%S", localtime(result['begin']))
-		return result
-	else:
-		log.debug("normalize result failed", str(result))
-		return result
-
-
-class ThreadItem:
-	def __init__(self, identifier=None, callback=None, name=None, begin=None, end=None, service=None):
-		self.identifier = identifier
+	def __init__(self, callback, name, begin, service):
 		self.callback = callback
 		self.name = name
 		self.begin = begin
-		self.end = end
 		self.service = service
+		self.names = []
+		self.webChannels = []
+		self.result = None
 
 
-class SeriesPluginWorker(Thread):
+class SeriesPlugin:
+	"""Looks up episodes one after the other in a thread. The callbacks run in the main thread."""
 
-	def __init__(self, callback):
-		Thread.__init__(self)
-		self.callback = callback
-		self.__running = False
-		self.__messages = ThreadQueue()
-		self.__pump = ePythonMessagePump()
-		try:
-			self.__pump_recv_msg_conn = self.__pump.recv_msg.connect(self.gotThreadMsg)
-		except Exception:
-			self.__pump.recv_msg.get().append(self.gotThreadMsg)
-		self.__queue = ThreadQueue()
-
-	def empty(self):
-		return self.__queue.empty()
-
-	def finished(self):
-		return not self.__running
-
-	def add(self, item):
-
-		self.__queue.push(item)
-
-		if not self.__running:
-			self.__running = True
-			self.start()  # Start blocking code in Thread
-
-	def gotThreadMsg(self, msg=None):
-
-		data = self.__messages.pop()
-		if callable(self.callback):
-			self.callback(data)
-
-	def stop(self):
-		self.running = False
-		self.__queue = ThreadQueue()
-		try:
-			self.__pump.recv_msg.get().remove(self.gotThreadMsg)
-		except Exception:
-			pass
-		self.__pump_recv_msg_conn = None
-
-	def run(self):
-
-		while not self.__queue.empty():
-
-			# NOTE: we have to check this here and not using the while to prevent the parser to be started on shutdown
-			if not self.__running:
-				break
-
-			log.debug('Worker is processing')
-
-			item = self.__queue.pop()
-
-			result = None
-
-			try:
-				result = item.identifier.getEpisode(
-					item.name, item.begin, item.end, item.service
-				)
-			except Exception as e:
-				log.debug("Worker: Exception:", str(e))
-
-				# Exception finish job with error
-				result = str(e)
-
-			config.plugins.seriesplugin.lookup_counter.value += 1
-
-			self.__messages.push((item.callback, normalizeResult(result)))
-
-			self.__pump.send(0)
-
-		log.debug(' Worker: list is emty, done')
-		Thread.__init__(self)
-		self.__running = False
-
-
-class SeriesPlugin(Modules, ChannelsBase):
+	MIN_NAME_LENGTH = 4  # Do not search for "The" or "Das".
 
 	def __init__(self):
-		log.debug("Main: Init")
-		Modules.__init__(self)
-		ChannelsBase.__init__(self)
+		log.debug("SeriesPlugin", __version__)
+		self.lock = Lock()
+		self.queue = deque()
+		self.running = False
+		self.pending = 0
+		self.server = SerienServer()
+		self.channels = Channels()
+		self.aliases = Aliases()
+		self.refactor = Refactor()
 
-		self.thread = SeriesPluginWorker(self.gotResult)
+	def reset(self):  # After a change of the settings.
+		log.reinit()
+		self.server.reset()
+		self.channels.load()
+		self.refactor = Refactor()
 
-		# Because of the same XMLFile base class we intantiate a new object
-		self.xmltv = XMLTVBase()
-
-		self.serviceHandler = eServiceCenter.getInstance()
-
-		#http://bugs.python.org/issue7980
-		datetime.strptime('2012-01-01', '%Y-%m-%d')
-
-		self.identifier_elapsed = self.instantiateModuleWithName(config.plugins.seriesplugin.identifier_elapsed.value)
-		#log.debug(self.identifier_elapsed)
-
-		self.identifier_today = self.instantiateModuleWithName(config.plugins.seriesplugin.identifier_today.value)
-		#log.debug(self.identifier_today)
-
-		self.identifier_future = self.instantiateModuleWithName(config.plugins.seriesplugin.identifier_future.value)
-		#log.debug(self.identifier_future)
-
-		pattern = config.plugins.seriesplugin.pattern_title.value
-		pattern = pattern.replace("{org:s}", "(.+)")
-		pattern = re.sub(r'{season:?\d*d?}', r'\\d+', pattern)
-		pattern = re.sub(r'{episode:?\d*d?}', r'\\d+', pattern)
-		pattern = re.sub(r'{rawseason:s}', r'.+', pattern)
-		pattern = pattern.replace("{title:s}", ".+")
-		self.compiledRegexpSeries = re.compile(pattern)
-
-	################################################
-	# Identifier functions
-	def getLogo(self, future=False, today=False, elapsed=False):
-		if elapsed:
-			return self.identifier_elapsed and self.identifier_elapsed.getLogo(future, today, elapsed)
-		elif today:
-			return self.identifier_today and self.identifier_today.getLogo(future, today, elapsed)
-		elif future:
-			return self.identifier_future and self.identifier_future.getLogo(future, today, elapsed)
+	def getEpisode(self, callback, name, begin, service, block=False, rename=False):
+		"""The callback gets a dict with the episode or the reason of the failure as text. With block the result is returned."""
+		lookup = Lookup(callback, name, begin, service)
+		self.prepare(lookup, rename)
+		result = None
+		if block:
+			result = self.lookup(lookup)
+			self.count()
+			if callback:
+				callback(result)
 		else:
-			return None
+			with self.lock:
+				self.pending += 1
+				self.queue.append(lookup)
+				if not self.running:
+					self.running = True
+					Thread(target=self.run, name="SeriesPlugin", daemon=True).start()
+		return result
 
-	def getEpisode(self, callback, name, begin, end=None, service=None, future=False, today=False, elapsed=False, block=False, rename=False):
+	def isIdle(self):
+		return self.pending == 0
 
-		if config.plugins.seriesplugin.skip_during_records.value:
+	def run(self):  # In the thread.
+		while True:
+			with self.lock:
+				if not self.queue:
+					self.running = False
+					break
+				lookup = self.queue.popleft()
+			reactor.callFromThread(self.finished, lookup, self.lookup(lookup))
+
+	def finished(self, lookup, result):
+		with self.lock:
+			self.pending -= 1
+		self.count()
+		if lookup.callback:
 			try:
-				import NavigationInstance
-				if NavigationInstance.instance.RecordTimer.isRecording():
-					msg = _("Skip check during running records") + "\n\n" + _("Can be configured within the setup")
-					log.warning(msg)
-					if callable(callback):
-						callback(msg)
-					return msg
-			except Exception:
-				pass
+				lookup.callback(result)
+			except Exception as err:  # An error with one timer or recording must not stop the others.
+				log.exception("Callback failed:", lookup.name, repr(err))
 
-		# Check for episode information in title
-		match = self.compiledRegexpSeries.match(name)
-		if match:
-			#log.debug(match.group(0))     # Entire match
-			#log.debug(match.group(1))     # First parenthesized subgroup
-			if not rename and config.plugins.seriesplugin.skip_pattern_match.value:
-				msg = _("Skip check because of pattern match") + "\n" + name + "\n\n" + _("Can be configured within the setup")
-				log.warning(msg)
-				if callable(callback):
-					callback(msg)
-				return msg
-			if match.group(1):
-				name = match.group(1)
+	def count(self):
+		config.plugins.seriesplugin.lookup_counter.value += 1
+		config.plugins.seriesplugin.lookup_counter.save()
 
-		if elapsed:
-			identifier = self.identifier_elapsed
-		elif today:
-			identifier = self.identifier_today
-		elif future:
-			identifier = self.identifier_future
-		else:
-			identifier = self.modules and self.instantiateModule(next(iter(self.modules.values())))
+	def prepare(self, lookup, rename):  # In the main thread, it asks Enigma2 for the channel and the recordings.
+		try:
+			lookup.result = self.precheck(lookup, rename)
+			if lookup.result is None:
+				lookup.names = self.getNames(lookup.name)
+				lookup.webChannels = self.channels.getWebChannels(lookup.service)
+				if not lookup.webChannels:
+					lookup.result = f"{_('No matching channel found.')}\n{self.channels.getName(lookup.service)} ({lookup.service})\n\n{_('Please open the Channel Editor and add the channel manually.')}"
+		except Exception as err:  # The caller waits for an answer.
+			lookup.result = self.failed(lookup, err)
 
-		if not identifier:
-			msg = _("No identifier available") + "\n\n" + _("Please check Your installation")
-			log.error(msg)
-			if callable(callback):
-				callback(msg)
-			return msg
+	def failed(self, lookup, err):
+		log.exception("Lookup failed:", lookup.name, repr(err))
+		return str(err) or repr(err)
 
-		elif self.channelsEmpty():
-			msg = _("Channels are not matched") + "\n\n" + _("Please open the channel editor (setup) and match them")
-			log.error(msg)
-			if callable(callback):
-				callback(msg)
-			return msg
+	def lookup(self, lookup):  # Usually in the thread.
+		result = lookup.result
+		try:
+			if result is None:
+				result = self.refactor.normalize(self.server.getEpisode(lookup.names, lookup.webChannels, lookup.begin, self.channels.reference(lookup.service)))
+		except Exception as err:  # The caller waits for an answer.
+			result = self.failed(lookup, err)
+		log.info("Lookup:", lookup.name, lookup.begin, lookup.service, result)
+		return result
 
-		else:
-			# Reset title search depth on every new request
-			identifier.search_depth = 0
+	def precheck(self, lookup, rename):
+		"""Returns the reason why this lookup is skipped or None."""
+		result = None
+		hint = _("Can be configured within the setup")
+		if not lookup.name:
+			result = _("Skipping lookup because no show name is specified")
+		elif not lookup.begin:
+			result = _("Skipping lookup because no begin timestamp is specified")
+		elif not lookup.service:
+			result = _("Skipping lookup because no channel is specified")
+		elif config.plugins.seriesplugin.skip_during_records.value and self.isRecording():
+			result = f"{_('Skip check during running records')}\n\n{hint}"
+		elif config.plugins.seriesplugin.skip_pattern_match.value and not rename and self.refactor.matchSeries(lookup.name):
+			result = f"{_('Skip check because of pattern match')}\n{lookup.name}\n\n{hint}"
+		elif not self.channels.assigned:
+			result = f"{_('Channels are not matched')}\n\n{_('Please open the channel editor (setup) and match them')}"
+		return result
 
-			# Reset the knownids on every new request
-			identifier.knownids = []
+	def isRecording(self):
+		import NavigationInstance  # The instance is replaced at runtime.
+		return bool(NavigationInstance.instance and NavigationInstance.instance.RecordTimer.isRecording())
 
-			try:
-				serviceref = service.toString()
-			except Exception:
-				pass
-				serviceref = str(service)
-			serviceref = re.sub('::.*', ':', serviceref)
+	def getSeriesName(self, name):  # Without the episode when the name already contains it.
+		found = self.refactor.matchSeries(name)
+		return (found.groupdict().get("name") or name if found else name).strip(" -")
 
-			if block is False:
+	def getNames(self, name):
+		"""The names to search for: the alias, the name and, as configured, the name without its last words."""
+		name = self.getSeriesName(name)
+		names = [self.aliases.get(name), name]
+		for depth in range(config.plugins.seriesplugin.search_depths.value):
+			name = name.rpartition("-" if depth == 0 and "-" in name else " ")[0].strip(" -:")
+			if len(name) >= self.MIN_NAME_LENGTH:
+				names.append(name)
+		return list(dict.fromkeys([x for x in names if x]))
 
-				self.thread.add(ThreadItem(identifier, callback, name, begin, end, serviceref))
 
-			else:
-
-				result = None
-
-				try:
-					result = identifier.getEpisode(name, begin, end, serviceref)
-				except Exception as e:
-					log.exception("Worker:", str(e))
-
-					# Exception finish job with error
-					result = str(e)
-
-				config.plugins.seriesplugin.lookup_counter.value += 1
-
-				data = normalizeResult(result)
-
-				if callable(callback):
-					callback(data)
-
-				return data
-
-	def gotResult(self, msg):
-		log.debug(" Main: Thread: gotResult:", msg)
-		callback, data = msg
-		if callable(callback):
-			callback(data)
-
-		if (config.plugins.seriesplugin.lookup_counter.value == 10) \
-			or (config.plugins.seriesplugin.lookup_counter.value == 100) \
-			or (config.plugins.seriesplugin.lookup_counter.value % 1000 == 0):
-			from .plugin import ABOUT
-			about = ABOUT.format(**{'lookups': config.plugins.seriesplugin.lookup_counter.value})
-			AddPopup(
-				about,
-				MessageBox.TYPE_INFO,
-				-1,
-				'SP_PopUp_ID_About'
-			)
-
-	def stop(self):
-		log.debug(" Main: stop")
-		if self.thread:
-			self.thread.stop()
-		# NOTE: while we don't need to join the thread, we should do so in case it's currently parsing
-		#self.thread.join()
-
-		self.thread = None
-		self.saveXML()
-		self.xmltv.writeXMLTVConfig()
+seriesPlugin = SeriesPlugin()

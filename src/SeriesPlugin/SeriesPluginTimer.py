@@ -1,200 +1,176 @@
-# -*- coding: utf-8 -*-
-#######################################################################
-#
-#    Series Plugin for Enigma-2
-#    Coded by betonme (c) 2012 <glaserfrank(at)gmail.com>
-#    Support: http://www.i-have-a-dreambox.com/wbb2/thread.php?threadid=TBD
-#
-#    This program is free software; you can redistribute it and/or
-#    modify it under the terms of the GNU General Public License
-#    as published by the Free Software Foundation; either version 2
-#    of the License, or (at your option) any later version.
-#
-#    This program is distributed in the hope that it will be useful,
-#    but WITHOUT ANY WARRANTY; without even the implied warranty of
-#    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-#    GNU General Public License for more details.
-#
-#######################################################################
-
-# for localized messages
-from . import _
+# SeriesPlugin for Enigma2, (c) 2012 betonme and contributors
+# License: GPLv2 or later, see the file LICENSE
 
 from time import time
-from enigma import eEPGCache
 
-# Config
+from enigma import eEPGCache, eTimer
+
 from Components.config import config
-
+from Components.UsageConfig import defaultMoviePath, preferredTimerPath
 from Tools.BoundFunction import boundFunction
 
-# Plugin internal
-from .SeriesPlugin import getInstance, refactorTitle, refactorDescription, refactorDirectory
+from . import _
 from .Logger import log
-
-TAG = "SeriesPlugin"
-
-#######################################################
-# Label timer
+from .SeriesPlugin import seriesPlugin
 
 
-class SeriesPluginTimer(object):
+class SeriesPluginTimer:
+	"""Renames timers, for the AutoTimer, on request and regularly in the independent mode."""
 
-	data = []
-	counter = 0
+	TAG = "SeriesPlugin"
+	SAVE_DELAY = 2000
+	MAX_ERRORS = 10  # Lines in the popup, the log file has all of them.
 
 	def __init__(self):
+		self.errors = []
+		self.counter = 0
+		self.automatic = False
+		self.saveTimer = eTimer()  # The AutoTimer resets many timers in a row, save them once.
+		self.saveTimer.callback.append(self.saveTimers)
+		self.cycleTimer = eTimer()
+		self.cycleTimer.callback.append(self.runCycle)
 
-		log.debug("SeriesPluginTimer: New instance")
+	# Independent mode
 
-	def getEpisode(self, timer, block=False):
+	def applySettings(self):
+		self.cycleTimer.stop()
+		if config.plugins.seriesplugin.enabled.value and config.plugins.seriesplugin.autotimer_independent.value:
+			self.cycleTimer.start(config.plugins.seriesplugin.independent_cycle.value * 60 * 1000)
 
-		log.info("timername, service, begin, end:", timer.name, str(timer.service_ref.ref), timer.begin, timer.end)
+	def runCycle(self):
+		self.checkTimerList(automatic=True)
 
-		if hasattr(timer, 'sp_in_queue'):
-			if timer.sp_in_queue:
-				msg = _("Skipping timer because it is already in queue")
-				log.warning(msg, timer.name)
-				timer.log(601, "[SeriesPlugin]" + " " + msg)
-				return
+	def checkTimerList(self, automatic=False):
+		recordTimer = self.getRecordTimer()
+		if recordTimer:
+			self.automatic = automatic
+			for timer in recordTimer.timer_list[:]:
+				self.getEpisode(timer)
 
-		# We have to compare the length,
-		# because of the E2 special chars handling for creating the filenames
-		#if timer.name == name:
-		# Mad Men != Mad_Men
+	def getRecordTimer(self):
+		import NavigationInstance  # The instance is replaced at runtime.
+		return NavigationInstance.instance.RecordTimer if NavigationInstance.instance else None
 
-		if TAG in timer.tags:
-			msg = _("Skipping timer because it is already handled") + "\n\n" + _("Can be configured within the setup")
-			log.info(msg, timer.name)
-			timer.log(607, "[SeriesPlugin]" + " " + msg)
-			return
+	# One timer
 
-		if timer.begin < time() + 60:
-			msg = _("Skipping timer because it starts in less than 60 seconds")
-			log.debug(msg, timer.name)
-			timer.log(604, "[SeriesPlugin]" + " " + msg)
-			return
+	def logTimer(self, timer, code, text):
+		"""The log of a timer is stored with it, the regular check must not repeat the same line."""
+		log.info(timer.name, text)
+		if getattr(timer, "sp_last_log", None) != (code, text):
+			timer.sp_last_log = (code, text)
+			timer.log(code, f"[SeriesPlugin] {text}")
 
-		if timer.isRunning():
-			msg = _("Skipping timer because it is already running")
-			log.debug(msg, timer.name)
-			timer.log(605, "[SeriesPlugin]" + " " + msg)
-			return
+	def getSkipReason(self, timer):
+		reason = None
+		if getattr(timer, "sp_in_queue", False):
+			reason = (601, _("Skipping timer because it is already in queue"))
+		elif self.TAG in timer.tags:
+			reason = (607, f"{_('Skipping timer because it is already handled')}. {_('Can be configured within the setup')}")
+		elif timer.begin < time() + 60:
+			reason = (604, _("Skipping timer because it starts in less than 60 seconds"))
+		elif timer.isRunning():
+			reason = (605, _("Skipping timer because it is already running"))
+		elif timer.justplay:
+			reason = (606, _("Skipping timer because it is a just play timer"))
+		elif not timer.service_ref:
+			reason = (603, _("Skipping lookup because no channel is specified"))
+		return reason
 
-		if timer.justplay:
-			msg = _("Skipping timer because it is a just play timer")
-			log.debug(msg, timer.name)
-			timer.log(606, "[SeriesPlugin]" + " " + msg)
-			return
-
-		event = None
-		epgcache = eEPGCache.getInstance()
-
-		if timer.eit:
-			event = epgcache.lookupEventId(timer.service_ref.ref, timer.eit)
-			log.debug("lookupEventId", timer.eit, event)
-		if not (event):
-			if config.plugins.seriesplugin.timer_eit_check.value:
-				event = epgcache.lookupEventTime(timer.service_ref.ref, timer.begin + ((timer.end - timer.begin) // 2))
-				log.debug("lookupEventTime", event)
-
-		if event:
-			if not (len(timer.name) == len(event.getEventName())):
-				msg = _("Skipping timer because it is already modified %s" % (timer.name))
-				log.info(msg)
-				timer.log(602, "[SeriesPlugin]" + " " + msg)
-				return
-			begin = event.getBeginTime() or 0
-			duration = event.getDuration() or 0
-			end = begin + duration
-
-		else:
-			if config.plugins.seriesplugin.timer_eit_check.value:
-				msg = _("Skipping timer because no event was found")
-				log.info(msg, timer.name)
-				timer.log(603, "[SeriesPlugin]" + " " + msg)
-				return
+	def getEpisode(self, timer, block=False, restore=False):
+		result = None
+		begin = 0
+		reason = self.getSkipReason(timer)
+		if reason is None:
+			event = self.getEvent(timer)
+			if event:
+				begin = event.getBeginTime()
+				# Compare the length, Enigma2 replaces special characters in the name (Mad Men != Mad_Men).
+				if len(timer.name) != len(event.getEventName() or ""):
+					reason = (602, _("Skipping timer because it is already modified %s") % timer.name)
+					if restore:
+						self.restore(timer, event.getEventName(), begin)
+			elif config.plugins.seriesplugin.timer_eit_check.value:
+				reason = (603, _("Skipping timer because no event was found"))
 			else:
-				# We don't know the exact margins, we will assume the E2 default margins
-				log.debug("We don't know the exact margins, we will assume the E2 default margins")
-				begin = timer.begin + (config.recording.margin_before.value * 60)
-				end = timer.end - (config.recording.margin_after.value * 60)
-
-		timer.log(600, "[SeriesPlugin]" + " " + _("Try to find infos for %s" % (timer.name)))
-
-		seriesPlugin = getInstance()
-
-		if timer.service_ref:
-			log.debug("getEpisode:", timer.name, timer.begin, timer.end, block)
-
-			timer.sp_in_queue = True
-
-			return seriesPlugin.getEpisode(
-					boundFunction(self.timerCallback, timer),
-					timer.name, begin, end, timer.service_ref, future=True, block=block
-				)
+				begin = timer.begin + config.recording.margin_before.value * 60
+		if reason:
+			self.logTimer(timer, *reason)
 		else:
-			msg = _("Skipping lookup because no channel is specified")
-			log.warning(msg)
-			self.timerCallback(timer, msg)
-			return None
+			self.logTimer(timer, 600, _("Try to find infos for %s") % timer.name)
+			timer.sp_in_queue = True
+			result = seriesPlugin.getEpisode(boundFunction(self.timerCallback, timer), timer.name, begin, timer.service_ref, block=block)
+		return result
+
+	def getEvent(self, timer):
+		epgCache = eEPGCache.getInstance()
+		event = timer.eit and epgCache.lookupEventId(timer.service_ref.ref, timer.eit)
+		if not event and config.plugins.seriesplugin.timer_eit_check.value:
+			event = epgCache.lookupEventTime(timer.service_ref.ref, timer.begin + (timer.end - timer.begin) // 2)
+		return event
+
+	def restore(self, timer, eventName, begin):
+		"""Each search of the AutoTimer resets the description, the directory and the tags of its timers, but not the name."""
+		eit, data = getattr(timer, "sp_data", (None, None))
+		if data and eit == timer.eit:
+			self.restoreCallback(timer, eventName, data)
+		elif seriesPlugin.refactor.matchSeries(timer.name) and eit != timer.eit:
+			timer.sp_data = (timer.eit, None)  # After a restart the SerienServer is asked once.
+			seriesPlugin.getEpisode(boundFunction(self.restoreCallback, timer, eventName), eventName, begin, timer.service_ref)
+
+	def restoreCallback(self, timer, eventName, data=None):
+		if isinstance(data, dict) and self.isReset(timer, eventName, data):
+			self.label(timer, data)
+			self.saveTimer.start(self.SAVE_DELAY, True)
+		if seriesPlugin.isIdle():
+			self.showResult()
+
+	def isReset(self, timer, eventName, data):
+		refactor = seriesPlugin.refactor
+		text = refactor.description("", data)
+		sameName = timer.name.replace("_", " ") == refactor.title(eventName, data).replace("_", " ")
+		return sameName and not timer.isRunning() and self.TAG not in timer.tags and (config.plugins.seriesplugin.timer_add_tag.value or bool(text and text not in timer.description))
+
+	def label(self, timer, data):
+		timer.sp_data = (timer.eit, data)
+		timer.description = seriesPlugin.refactor.description(timer.description, data)
+		if seriesPlugin.refactor.getPattern("directory"):
+			timer.dirname = seriesPlugin.refactor.directory(timer.dirname or preferredTimerPath() or defaultMoviePath(), data)
+		timer.calculateFilename()
+		if config.plugins.seriesplugin.timer_add_tag.value:
+			timer.tags.append(self.TAG)
 
 	def timerCallback(self, timer, data=None):
-		log.debug("timerCallback", data)
-
-		if data and isinstance(data, dict) and timer:
-
-			# Episode data available, refactor name and description
-			timer.name = str(refactorTitle(timer.name, data))
-			timer.description = str(refactorDescription(timer.description, data))
-
-			timer.dirname = str(refactorDirectory(timer.dirname or config.usage.default_path.value, data))
-			timer.calculateFilename()
-
-			msg = _("Success: %s" % (timer.name))
-			log.debug(msg)
-			timer.log(610, "[SeriesPlugin]" + " " + msg)
-
-			if config.plugins.seriesplugin.timer_add_tag.value:
-				timer.tags.append(TAG)
-
-		elif data:
-			msg = _("Failed: %s." % (str(data)))
-			log.debug(msg)
-			timer.log(611, "[SeriesPlugin]" + " " + msg)
-			SeriesPluginTimer.data.append(
-				str(timer.name) + ": " + msg
-			)
-
-		else:
-			msg = _("No data available")
-			log.debug(msg)
-			timer.log(612, "[SeriesPlugin]" + " " + msg)
-			SeriesPluginTimer.data.append(
-				str(timer.name) + ": " + msg
-			)
-
 		timer.sp_in_queue = False
+		if isinstance(data, dict):
+			timer.name = seriesPlugin.refactor.title(timer.name, data)
+			self.label(timer, data)
+			self.logTimer(timer, 610, _("Success: %s") % timer.name)
+			self.counter += 1
+		else:
+			text = _("Failed: %s.") % data if data else _("No data available")
+			self.logTimer(timer, 611 if data else 612, text)
+			self.errors.append(f"{timer.name}: {text}")
+		if seriesPlugin.isIdle():
+			self.showResult()
 
-		SeriesPluginTimer.counter = SeriesPluginTimer.counter + 1
+	def saveTimers(self):  # Otherwise the new names are lost after a crash.
+		recordTimer = self.getRecordTimer()
+		if recordTimer:
+			recordTimer.saveTimer()
 
-		# Maybe there is a better way to avoid multiple Popups
-		from .SeriesPlugin import getInstance
+	def showResult(self):
+		if self.counter:
+			self.saveTimers()
+		if self.errors:
+			lines = self.errors[:self.MAX_ERRORS] + (["..."] if len(self.errors) > self.MAX_ERRORS else [])
+			text = "\n".join(["SeriesPlugin:", _("Timers that could not be renamed: %d") % len(self.errors), "", *lines])
+			# The regular check also asks for films and news, these failures are no reason for a popup.
+			(log.info if self.automatic else log.warning)(text)
+		elif self.counter:
+			log.success(f"SeriesPlugin:\n{_('Renamed timers: %d') % self.counter}")
+		self.errors = []
+		self.counter = 0
+		self.automatic = False
 
-		instance = getInstance()
 
-		if instance.thread.empty() and instance.thread.finished():
-
-			if SeriesPluginTimer.data:
-				msg = "SeriesPlugin:\n" + _("Timer rename has been finished with %d errors:\n") % (len(SeriesPluginTimer.data)) + "\n" + "\n".join(SeriesPluginTimer.data)
-				log.warning(msg)
-
-			else:
-				if SeriesPluginTimer.counter > 0:
-					msg = "SeriesPlugin:\n" + _("%d timer renamed successfully") % (SeriesPluginTimer.counter)
-					log.success(msg)
-
-			SeriesPluginTimer.data = []
-			SeriesPluginTimer.counter = 0
-
-		return timer
+seriesPluginTimer = SeriesPluginTimer()
