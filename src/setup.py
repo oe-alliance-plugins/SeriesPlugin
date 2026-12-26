@@ -1,12 +1,16 @@
+from re import search
 from setuptools import setup
 import setup_translate
 
 pkg = 'Extensions.SeriesPlugin'
+with open('SeriesPlugin/__init__.py', encoding='utf-8') as f:
+    version = search(r'__version__ = "([^"]+)"', f.read()).group(1)  # The version is only kept there.
+
 setup(name='enigma2-plugin-extensions-seriesplugin',
-       version='3.0',
-       description='Find and rename series',
-       package_dir={pkg: 'SeriesPlugin'},
-       packages=[pkg],
-       package_data={pkg: ['images/*.png', '*.png', '*.xml', 'locale/*/LC_MESSAGES/*.mo', 'Images/blue_round.png', 'Images/green_round.png', 'Images/minus.png', 'Images/plus.png', 'Images/red_round.png', 'Images/yellow_round.png', 'Logos/Wunschliste.png', 'Logos/Fernsehserien.png', 'maintainer.info', 'LICENSE', 'plugin.png', 'Skins/*.xml']},
-       cmdclass=setup_translate.cmdclass,  # for translation
+      version=version,
+      description="Find and rename series",
+      package_dir={pkg: 'SeriesPlugin'},
+      packages=[pkg],
+      package_data={pkg: ['*.png', '*.xml', '*.json', 'Images/*.png', 'Logos/*.png', 'locale/*/LC_MESSAGES/*.mo', 'LICENSE']},
+      cmdclass=setup_translate.cmdclass,  # for translation
       )

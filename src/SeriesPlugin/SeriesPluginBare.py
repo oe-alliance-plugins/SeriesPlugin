@@ -1,76 +1,40 @@
-# -*- coding: utf-8 -*-
-# by betonme @2015
+# SeriesPlugin for Enigma2, (c) 2012 betonme and contributors
+# License: GPLv2 or later, see the file LICENSE
 
-# for localized messages
-from __future__ import absolute_import
 from . import _
-
-from Components.config import config
-
-
-# Plugin internal
 from .Logger import log
+from .SeriesPlugin import seriesPlugin
 
 
-loop_data = []
-loop_counter = 0
+class SeriesPluginBare:
+	"""Lookup for other plugins that wait for the result."""
 
+	def __init__(self):
+		self.errors = []
+		self.counter = 0
 
-def bareGetEpisode(service_ref, name, begin, end, description, path, future=True, today=False, elapsed=False, returnData=False):
-	result = _("SeriesPlugin is deactivated")
-	if config.plugins.seriesplugin.enabled.value:
-
+	def getEpisode(self, service, name, begin, description, path, returnData=False):
+		"""Returns (name, description, path, log) and with returnData the data, otherwise the reason as text."""
 		log.start()
-
-		log.info("Bare:", service_ref, name, begin, end, description, path, future, today, elapsed)
-
-		from .SeriesPlugin import getInstance, refactorTitle, refactorDescription, refactorDirectory
-		seriesPlugin = getInstance()
-		data = seriesPlugin.getEpisode(
-			None,
-			name, begin, end, service_ref, future, today, elapsed, block=True
-		)
-		global loop_data
-		global loop_counter
-		loop_counter += 1
-
-		if data and isinstance(data, dict):
-			name = str(refactorTitle(name, data))
-			description = str(refactorDescription(description, data))
-			path = refactorDirectory(path, data)
-			log.info("Bare: Success", name, description, path)
+		data = seriesPlugin.getEpisode(None, name, begin, service, block=True)
+		self.counter += 1
+		if isinstance(data, dict):
+			result = (seriesPlugin.refactor.title(name, data), seriesPlugin.refactor.description(description, data), seriesPlugin.refactor.directory(path, data), log.get())
 			if returnData:
-				return (name, description, path, log.get(), data)
-			else:
-				return (name, description, path, log.get())
-
-		elif data and isinstance(data, str):
-			msg = _("Failed: %s." % (str(data)))
-			log.debug(msg)
-			loop_data.append(name + ": " + msg)
-
+				result += (data,)
 		else:
-			msg = _("No data available")
-			log.debug(msg)
-			loop_data.append(name + ": " + msg)
+			log.get()
+			result = str(data)
+			self.errors.append(f"{name}: {_('Failed: %s.') % data}")
+		return result
 
-		log.info("Bare: Failed", str(data))
-		return str(data)
+	def showResult(self):
+		if self.errors:
+			log.warning("\n".join(["SeriesPlugin:", _("Finished with errors:"), "", *self.errors]))
+		elif self.counter:
+			log.success(f"SeriesPlugin:\n{_('Episodes found: %d') % self.counter}")
+		self.errors = []
+		self.counter = 0
 
-	return result
 
-
-def bareShowResult():
-	global loop_data, loop_counter
-
-	if loop_data:
-		msg = "SeriesPlugin:\n" + _("Finished with errors:\n") + "\n" + "\n".join(loop_data)
-		log.warning(msg)
-
-	else:
-		if loop_counter > 0:
-			msg = "SeriesPlugin:\n" + _("Lookup of %d episodes was successful") % (loop_counter)
-			log.success(msg)
-
-	loop_data = []
-	loop_counter = 0
+seriesPluginBare = SeriesPluginBare()

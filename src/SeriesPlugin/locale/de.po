@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: SeriesPlugin\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-05-19 16:45+0200\n"
+"POT-Creation-Date: 2026-12-26 14:13+0100\n"
 "PO-Revision-Date: 2016-03-06 17:49+0100\n"
 "Last-Translator: James Blond <jb@unknown.com>\n"
 "Language-Team: \n"
@@ -15,701 +15,705 @@ msgstr ""
 "X-Poedit-Basepath: .\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: ../ShowLogScreen.py:53
-msgid ""
-"\n"
-"Cancel?"
-msgstr ""
-"\n"
-"Abbruch?"
-
-#: ../plugin.py:35
-msgid ""
-"  (C) 2012 by betonme @ IHAD \n"
-"\n"
-msgstr ""
-"  (C) 2012 von betonme @ IHAD \n"
-"\n"
-
-#: ../plugin.py:40
-msgid "  Feel free to donate. \n"
-msgstr "  Fühl dich frei zu Spenden. \n"
-
-#: ../plugin.py:38
-msgid ""
-"  How much time have You saved?\n"
-"\n"
-msgstr ""
-"  Wieviel Zeit hast Du gespart?\n"
-"\n"
-
-#: ../plugin.py:41
-msgid "  PayPal: "
-msgstr "  PayPal: "
-
-#: ../plugin.py:39
-msgid "  Support: "
-msgstr "  Unterstützung: "
-
-#: ../plugin.py:36
-msgid "  Terms: "
-msgstr "  Bedingungen: "
-
-#: ../plugin.py:37
-#, python-brace-format
-msgid "  {lookups:d} successful lookups.\n"
-msgstr "  {lookups:d} Erfolgreiche Treffer.\n"
-
-#: ../SeriesPluginInfoScreen.py:354
 #, python-format
 msgid "%d min"
 msgstr "%d Minuten"
 
-#: ../SeriesPluginRenamer.py:318
-#, python-format
-msgid "%d records renamed successfully"
-msgstr "%d Aufnahmen erfolgreich umbenannt"
+msgid "About SeriesPlugin"
+msgstr "Über SeriesPlugin"
 
-#: ../SeriesPluginTimer.py:194
-#, python-format
-msgid "%d timer renamed successfully"
-msgstr "%d Timer erfolgreich umbenannt"
-
-#: ../ChannelEditor.py:318
 msgid "Add Web Channel"
-msgstr "Web Kanal zufügen"
+msgstr "Web-Sender hinzufügen"
 
-#: ../ChannelEditor.py:342
+msgid "Add an entry to the extensions menu that checks all timers at once."
+msgstr "Eintrag im Erweiterungsmenü, der alle Timer auf einmal prüft."
+
+msgid "Add an entry to the extensions menu."
+msgstr "Eintrag im Erweiterungsmenü anzeigen."
+
+msgid "Add an entry to the menu of the channel list."
+msgstr "Eintrag im Menü der Kanalliste anzeigen."
+
+msgid "Add an entry to the menu of the event information."
+msgstr "Eintrag im Menü der Sendungsinformation anzeigen."
+
+msgid "Add an entry to the menu of the movie list that renames the selected recordings."
+msgstr "Eintrag im Menü der Filmliste, der die ausgewählten Aufnahmen umbenennt."
+
+msgid "Add an entry with the series information to the menu of the movie list."
+msgstr "Eintrag mit der Serien-Info im Menü der Filmliste anzeigen."
+
 msgid "Add channel (Yes) or replace it (No)"
-msgstr "Kanal anfügen (Ja) oder entfernen (Nein)"
+msgstr "Sender hinzufügen (Ja) oder ersetzen (Nein)?"
 
-#: ../SeriesPluginConfiguration.py:232
 msgid "Add tag 'SeriesPlugin' to timer"
 msgstr "Füge TAG 'SeriesPlugin' zu Timer hinzu"
 
-#: ../SeriesPluginConfiguration.py:219
+msgid "All bouquets"
+msgstr "Alle Bouquets"
+
+msgid "Also rename the files of a recording. When disabled, only the name in the movie list is changed."
+msgstr "Auch die Dateien der Aufnahme umbenennen. Ausgeschaltet wird nur der Name in der Filmliste geändert."
+
 msgid "Append '_' if file exist"
-msgstr "Anhängen '_' wenn die Datei vorhanden ist"
+msgstr "'_' anhängen, wenn die Datei vorhanden ist"
 
-#: ../ChannelEditor.py:147 ../ChannelEditor.py:169
+msgid "Assign the channels to the channels of the SerienServer"
+msgstr "Die Sender den Sendern des SerienServers zuordnen"
+
+#, python-format
+msgid "Assigned channels: %d"
+msgstr "Zugeordnete Sender: %d"
+
+#, python-format
+msgid "Author: %s and contributors"
+msgstr "Autor: %s und Mitwirkende"
+
 msgid "Auto match"
-msgstr "Automatisch zuweisen"
+msgstr "Auto-Zuordnung"
 
-#: ../SeriesPluginConfiguration.py:227
 msgid "AutoTimer independent mode"
 msgstr "Serien Infos suchen ohne AutoTimer (unabhängiger Modus)"
 
-#: ../SeriesPlugin.py:425 ../SeriesPlugin.py:439 ../SeriesPluginRenamer.py:187
-#: ../SeriesPluginTimer.py:67
+msgid "AutoTimer: switch on the labeling with season and episode in the timer."
+msgstr "AutoTimer: im Timer die Beschriftung mit Staffel und Folge einschalten."
+
+msgid "Cache expires after x hours"
+msgstr "Zwischenspeicher läuft ab nach x Stunden"
+
 msgid "Can be configured within the setup"
 msgstr "Kann in Einstellungen konfiguriert werden"
 
-#: ../ChannelEditor.py:144 ../SeriesPluginConfiguration.py:81
 msgid "Cancel"
-msgstr "Beenden"
+msgstr "Abbrechen"
 
-#: ../ChannelEditor.py:152 ../ChannelEditor.py:166
 msgid "Cancel and close"
 msgstr "Abbrechen und schließen"
 
-#: ../ChannelEditor.py:336 ../ChannelEditor.py:352
-#, python-format
-msgid "Channel '- %(servicename)s - %(remote)s -' added."
-msgstr "Kanal '- %(servicename)s - %(remote)s -' hinzugefügt."
-
-#: ../ChannelEditor.py:358
-#, python-format
-msgid "Channel '- %(servicename)s - %(remote)s -' replaced."
-msgstr "Kanal '- %(servicename)s - %(remote)s -' entfernt."
-
-#: ../ChannelEditor.py:383
-#, python-format
-msgid "Channel '- %s -' removed."
-msgstr "Kanal '- %s -' entfernt."
-
-#: ../SeriesPluginConfiguration.py:84
-msgid "Channel Edit"
-msgstr "Kanal bearbeiten"
-
-#: ../ChannelEditor.py:141 ../Skins/ChannelEditor.xml
 msgid "Channel Editor"
 msgstr "Kanal Editor"
 
-#: ../SeriesPluginConfiguration.py:245
 msgid "Channel matching file"
-msgstr "Passende Kanal Datei"
+msgstr "Datei der Senderzuordnung"
 
-#: ../ChannelEditor.py:256
-msgid "Channel matching..."
-msgstr "Kanalübereinstimmung..."
+msgid "Channels"
+msgstr "Sender"
 
-#: ../SeriesPlugin.py:464
 msgid "Channels are not matched"
-msgstr "Keine Kanalübereinstimmung"
+msgstr "Es sind noch keine Sender zugeordnet"
 
-#: ../SeriesPluginConfiguration.py:231
 msgid "Check Timer for corresponding EPG events"
 msgstr "Prüfe Timer auf entsprechenden EPG Eintrag"
 
-#: ../SeriesPluginConfiguration.py:229
 msgid "Check timer every x minutes"
 msgstr "Timer alle (X) Minuten prüfen"
 
-#: ../plugin.py:30
 msgid "Check timer list for series (SP)"
 msgstr "Prüfe Timerliste auf Serien Infos (SP)"
 
-#: ../SeriesPluginConfiguration.py:193
 msgid "Check timer list from extension menu"
-msgstr "Timerliste aus  dem Erweiterten Menü prüfen"
+msgstr "Timerprüfung im Erweiterungsmenü anzeigen"
 
-#: ../SeriesPluginConfiguration.py:205
+msgid "Checking ..."
+msgstr "Wird geprüft ..."
+
+msgid "Close"
+msgstr "Schließen"
+
 msgid "Composition of the recording filenames"
 msgstr "Dateinamen-Zusammensetzung der Aufnahmen"
 
-#: ../SeriesPluginConfiguration.py:74
-msgid "Configuration"
-msgstr "Konfiguration"
-
-#: ../SeriesPluginConfiguration.py:212
 msgid "Cut series title on dash"
-msgstr ""
+msgstr "Serienname am Bindestrich abschneiden"
 
-#: ../SeriesPluginConfiguration.py:261
 msgid "Debug: Log file path"
 msgstr "Debug: Protokolldatei Pfad"
 
-#: ../SeriesPluginConfiguration.py:258
 msgid "Debug: Print debug messages (Shell)"
 msgstr "Debug: Schreibe Debug Nachrichten (Shell)"
 
-#: ../SeriesPluginConfiguration.py:259
 msgid "Debug: Write Log"
 msgstr "Debug: Protokolldatei erstellen (Log)"
 
-#: ../SeriesPluginConfiguration.py:209
 msgid "Default episode"
 msgstr "Voreingestellte Folge"
 
-#: ../SeriesPluginConfiguration.py:208
 msgid "Default season"
 msgstr "Voreingestellte Staffel"
 
-#: ../SeriesPluginConfiguration.py:247
-msgid "Directory pattern file"
-msgstr "Episoden Vorlage Verzeichnis"
+msgid "Directory for the recording, it is created when it does not exist. Original is the directory of the timer or the recording."
+msgstr "Verzeichnis für die Aufnahme, es wird bei Bedarf angelegt. Original ist das Verzeichnis des Timers oder der Aufnahme."
 
-#: ../SeriesPluginRenamer.py:209
+msgid "Directory pattern file"
+msgstr "Datei der Verzeichnis-Vorlagen"
+
+msgid "Disabled"
+msgstr "Deaktiviert"
+
 msgid "Do You want to start renaming?"
 msgstr "Möchtest Du das Umbenennen beginnen?"
 
-#: ../SeriesPluginInfoScreen.py:465
+msgid "Do not search for names that already contain season and episode."
+msgstr "Nicht nach Namen suchen, in denen Staffel und Folge schon enthalten sind."
+
+msgid "Do not search while a recording is running."
+msgstr "Während einer Aufnahme nicht suchen."
+
 #, python-format
 msgid "Do you really want to delete %s?"
 msgstr "Möchtest Du wirklich %s löschen?"
 
-#: ../Channels.py:291 ../XMLTVBase.py:84
 msgid "Don't edit this manually unless you really know what you are doing"
 msgstr "Bitte nicht bearbeiten wenn Du nicht wirklich weißt was du tust"
 
-#: ../SeriesPluginConfiguration.py:161
+msgid "EPG import"
+msgstr "EPG-Import"
+
 msgid "Enable SeriesPlugin"
 msgstr "SeriesPlugin aktivieren"
 
-#: ../SeriesPluginConfiguration.py:274
 msgid "Enable recording debug (Timer log)"
 msgstr "Aktiviere Aufnahmeprotokoll (Timer Protokoll)"
 
-#: ../SeriesPluginConfiguration.py:168
 msgid "Enable support for EPGImport"
-msgstr ""
+msgstr "EPGImport unterstützen"
 
-#: ../SeriesPluginConfiguration.py:176
 msgid "Enable support for XMLTVImport"
-msgstr ""
+msgstr "XMLTVImport unterstützen"
 
-#: ../SeriesPluginConfiguration.py:183
 msgid "Enable support for crossepg"
-msgstr ""
+msgstr "CrossEPG unterstützen"
 
-#: ../SeriesPluginConfiguration.py:246
+msgid "Encrypted (HTTPS)"
+msgstr "Verschlüsselt (HTTPS)"
+
 msgid "Episode pattern file"
-msgstr "Episoden Vorlage Datei"
+msgstr "Datei der Episoden-Vorlagen"
 
-#: ../SeriesPluginInfoScreen.py:312
-#, fuzzy, python-brace-format
-msgid ""
-"Episode: {rawepisode}\n"
-"{title}"
-msgstr ""
-"Folge:  {rawepisode:s}\n"
-"{title:s}"
+msgid "Episode when the SerienServer does not know it."
+msgstr "Folge, wenn der SerienServer sie nicht kennt."
 
-#: ../ChannelEditor.py:253 ../ChannelEditor.py:298
-msgid "Error check log file"
-msgstr "Fehler überprüfe Protokoll Datei"
+#, python-format
+msgid "Episodes found: %d"
+msgstr "Gefundene Folgen: %d"
 
-#: ../SeriesPluginBare.py:48 ../SeriesPluginRenamer.py:295
-#: ../SeriesPluginTimer.py:162
 #, python-format
 msgid "Failed: %s."
 msgstr "Gescheitert: %s."
 
-#: ../SeriesPluginBare.py:67
-msgid "Finished with errors:\n"
-msgstr "Erledigt mit Fehlern:\n"
+msgid "File with the assignment of the channels."
+msgstr "Datei mit der Zuordnung der Sender."
 
-#: ../ChannelEditor.py:193
+msgid "File with the patterns for directories."
+msgstr "Datei mit den Vorlagen für Verzeichnisse."
+
+msgid "File with the patterns for names and descriptions."
+msgstr "Datei mit den Vorlagen für Namen und Beschreibungen."
+
+msgid "Files"
+msgstr "Dateien"
+
+msgid "Find season, episode and title of series"
+msgstr "Findet Staffel, Folge und Titel von Serien"
+
+msgid "Find season, episode and title of series for timers and recordings."
+msgstr "Findet Staffel, Folge und Titel von Serien für Timer und Aufnahmen."
+
+msgid "Finished with errors:"
+msgstr "Mit Fehlern beendet:"
+
+msgid "Go to date and time"
+msgstr "Zu Datum und Uhrzeit springen"
+
+msgid "INFO"
+msgstr "INFO"
+
 msgid "If You are using SD and HD channels in parallel, You have to match both channels separately!"
-msgstr "Wenn Du SD- und HD-Kanäle parallel verwendest, müssen Sie separat zugewiesen werden!"
+msgstr "Wenn Du SD- und HD-Kanäle parallel verwendest, müssen sie getrennt zugewiesen werden!"
 
-#: ../SeriesPluginIndependent.py:72
-msgid "Independent mode exception"
-msgstr "Ausnahme Timer Unabhängiger Modus"
+msgid "Keep the answers of the SerienServer in the memory and do not ask twice."
+msgstr "Antworten des SerienServers im Speicher behalten und nicht doppelt fragen."
 
-#: ../ChannelEditor.py:214
-msgid "Load STB channels for bouquet"
-msgstr "Lade STB Kanäle für Bouquet"
+#, python-format
+msgid "License: %s"
+msgstr "Lizenz: %s"
 
-#: ../ChannelEditor.py:219
-msgid "Load Web channels for bouquet"
-msgstr "Lade Web Kanäle für Bouquet"
+#, python-format
+msgid "Load Web channels for bouquet %s"
+msgstr "Lade Web-Sender für Bouquet %s"
 
-#: ../SeriesPluginConfiguration.py:269
 msgid "Location and name of log file"
 msgstr "Ort und Name der Protokolldatei"
 
-#: ../SeriesPluginBare.py:72
 #, python-format
-msgid "Lookup of %d episodes was successful"
-msgstr "Nachschlagen von %d Episoden war erfolgreich"
+msgid "Lookups: %d"
+msgstr "Abfragen: %d"
 
-#: ../SeriesPluginConfiguration.py:214
 msgid "Main bouquet for channel editor"
 msgstr "Haupt-Bouquet für Kanal-Editor"
 
-#: ../SeriesPluginConfiguration.py:221
 msgid "Max time drift to match episode"
 msgstr "Maximale Zeitabweichung um Folge(n) zu erkennen"
 
-#: ../ChannelEditor.py:162
+msgid "Maximum difference in minutes between the start in the EPG and at the SerienServer."
+msgstr "Größter Unterschied in Minuten zwischen dem Beginn im EPG und beim SerienServer."
+
+msgid "Menus"
+msgstr "Menüs"
+
+msgid "Messages"
+msgstr "Meldungen"
+
+msgid "More"
+msgstr "Mehr"
+
+msgid "Name and location of the log file."
+msgstr "Name und Ort der Protokolldatei."
+
+msgid "Name at the SerienServer"
+msgstr "Name beim SerienServer"
+
+msgid "Name in the EPG"
+msgstr "Name im EPG"
+
+#, python-format
+msgid "Name of '%s' at the SerienServer"
+msgstr "Name von '%s' beim SerienServer"
+
+msgid "Name of the series as the channel sends it."
+msgstr "Name der Serie, wie ihn der Sender ausstrahlt."
+
+msgid "Name of the series at Wunschliste and Fernsehserien."
+msgstr "Name der Serie bei Wunschliste und Fernsehserien."
+
+msgid "Names"
+msgstr "Namen"
+
+msgid "New description of timers and recordings."
+msgstr "Neue Beschreibung von Timern und Aufnahmen."
+
+msgid "New entry"
+msgstr "Neuer Eintrag"
+
+msgid "New name of timers and recordings. Org is the original name, Series the name at the SerienServer, Raw the number as the SerienServer sends it."
+msgstr "Neuer Name von Timern und Aufnahmen. Org ist der ursprüngliche Name, Series der Name beim SerienServer, Raw die Nummer, wie sie der SerienServer schickt."
+
 msgid "Next bouquet"
 msgstr "Nächstes Bouquet"
 
-#: ../ChannelEditor.py:157
 msgid "Next page"
 msgstr "Nächste Seite"
 
-#: ../SeriesPluginBare.py:53 ../SeriesPluginRenamer.py:300
-#: ../SeriesPluginTimer.py:170
 msgid "No data available"
 msgstr "Keine Daten vorhanden"
 
-#: ../SeriesPlugin.py:457
-msgid "No identifier available"
-msgstr "Keine Kennung verfügbar"
+msgid "No event information found"
+msgstr "Keine Informationen zur Sendung gefunden"
 
-#: ../ShowLogScreen.py:59
 msgid "No log file found"
 msgstr "Keine Protokolldatei gefunden"
 
-#: ../Identifiers/SerienServer.py:91
 msgid "No match found"
 msgstr "Keine Übereinstimmung gefunden"
 
-#: ../Identifiers/SerienServer.py:68
 msgid "No matching channel found."
 msgstr "Kein passender Kanal gefunden"
 
-#: ../SeriesPluginInfoScreen.py:329
 msgid "No matching episode found"
 msgstr "Kein Treffer für Folge gefunden"
 
-#: ../ChannelEditor.py:145 ../SeriesPluginConfiguration.py:82
-msgid "OK"
-msgstr "OK"
+msgid "No more requests until the next restart when the SerienServer reports an error."
+msgstr "Keine Abfragen mehr bis zum nächsten Neustart, wenn der SerienServer einen Fehler meldet."
 
-#: ../ChannelEditor.py:159
-msgid "One row down"
-msgstr "Eine Zeile nach unten"
+msgid "No valid selection!"
+msgstr "Keine gültige Auswahl!"
 
-#: ../ChannelEditor.py:158
-msgid "One row up"
-msgstr "Eine Zeile nach oben"
+msgid "Not encrypted (HTTP)"
+msgstr "Unverschlüsselt (HTTP)"
 
-#: ../SeriesPlugin.py:457
-msgid "Please check Your installation"
-msgstr "Bitte überprüfe deine Installation"
+msgid "Only look up timers that belong to an event in the EPG."
+msgstr "Nur Timer abfragen, zu denen es eine Sendung im EPG gibt."
 
-#: ../Identifiers/SerienServer.py:68
+msgid "Only use the part before ' - ' of the series name."
+msgstr "Vom Seriennamen nur den Teil vor ' - ' verwenden."
+
 msgid "Please open the Channel Editor and add the channel manually."
 msgstr "Bitte öffne den Kanaleditor und füge den Kanal manuell hinzu."
 
-#: ../SeriesPlugin.py:464
 msgid "Please open the channel editor (setup) and match them"
-msgstr "Bitte öffne den Kanaleditor (Einstellungen) und weise ihn zu"
+msgstr "Bitte den Kanal-Editor (Einstellungen) öffnen und die Sender zuordnen"
 
-#: ../SeriesPlugin.py:122
-msgid "Please update it"
-msgstr "Bitte updaten"
-
-#: ../SeriesPluginConfiguration.py:253
 msgid "Poll Interval (in h)"
 msgstr "Poll Abfrage (in Stunden)"
 
-#: ../SeriesPluginConfiguration.py:251
 msgid "Poll automatically"
 msgstr "Poll automatisch"
 
-#: ../ChannelEditor.py:156
-msgid "Previeous page"
-msgstr "Vorherige Seite"
+msgid "Press OK to open or close this section."
+msgstr "Mit OK diesen Bereich auf- oder zuklappen."
 
-#: ../ChannelEditor.py:163
 msgid "Previous bouquet"
 msgstr "Vorheriges Bouquet"
 
-#: ../ChannelEditor.py:225
+msgid "Previous page"
+msgstr "Vorherige Seite"
+
 msgid "Problem during loading Webchannels"
-msgstr "Problem beim laden der Web-Kanäle"
+msgstr "Problem beim Laden der Web-Sender"
 
-#: ../TimeoutServerProxy.py:66
-msgid "ProtocolError:"
-msgstr ""
+msgid "Provide the programme of Wunschliste as source for the EPG import."
+msgstr "Das Programm von Wunschliste als Quelle für den EPG-Import bereitstellen."
 
-#: ../ShowLogScreen.py:53
-msgid "Reading log file...\n"
-msgstr "Lese Protokolldatei... \n"
-
-#: ../SeriesPluginConfiguration.py:370
 msgid "Really close without saving settings?"
 msgstr "Wirklich schließen ohne die Einstellungen zu speichern?"
 
-#: ../SeriesPluginInfoScreen.py:406
 msgid "Record"
-msgstr "Aufnahme"
+msgstr "Aufnehmen"
 
-#: ../SeriesPluginConfiguration.py:203
 msgid "Record description episode pattern"
 msgstr "Episoden Vorlage für Aufnahmebeschreibung"
 
-#: ../SeriesPluginConfiguration.py:206
 msgid "Record directory pattern"
 msgstr "Episoden Vorlage Aufnahmeverzeichnis"
 
-#: ../SeriesPluginRenamer.py:313
-#, python-format
-msgid "Record rename has been finished with %d errors:\n"
-msgstr "Aufnahme umbenennen wurde beendet mit %d Fehlern:\n"
+msgid "Record the event or rename the recording"
+msgstr "Die Sendung aufnehmen oder die Aufnahme umbenennen"
 
-#: ../SeriesPluginConfiguration.py:202
 msgid "Record title episode pattern"
 msgstr "Episoden Vorlage für den Aufnahmetitel"
 
-#: ../ChannelEditor.py:146
+msgid "Recordings"
+msgstr "Aufnahmen"
+
+#, python-format
+msgid "Recordings that could not be renamed: %d"
+msgstr "Nicht umbenannte Aufnahmen: %d"
+
+msgid "Recordings: movie list, menu key, 'Rename serie(s)'."
+msgstr "Aufnahmen: Filmliste, Menütaste, 'Serie(n) umbenennen'."
+
+msgid "Regularly check all timers, also those that were not created by the AutoTimer plugin."
+msgstr "Regelmäßig alle Timer prüfen, auch die, die nicht vom AutoTimer stammen."
+
 msgid "Remove"
 msgstr "Entfernen"
 
-#: ../ChannelEditor.py:374
 #, python-format
 msgid "Remove '%s'?"
 msgstr "Entfernen '%s'?"
 
-#: ../ChannelEditor.py:168
 msgid "Remove channel"
 msgstr "Kanal entfernen"
 
-#: ../SeriesPluginInfoScreen.py:398
+msgid "Remove characters"
+msgstr "Zeichen entfernen"
+
 msgid "Rename"
 msgstr "Umbenennen"
 
-#: ../SeriesPluginConfiguration.py:216
 msgid "Rename files"
 msgstr "Datei(en) umbenennen"
 
-#: ../plugin.py:29
 msgid "Rename serie(s) (SP)"
 msgstr "Serie(n) umbenennen (SP)"
 
-#: ../SeriesPluginInfoScreen.py:442
+#, python-format
+msgid "Renamed recordings: %d"
+msgstr "Umbenannte Aufnahmen: %d"
+
+#, python-format
+msgid "Renamed timers: %d"
+msgstr "Umbenannte Timer: %d"
+
 msgid "Renaming failed"
 msgstr "Umbenennen gescheitert"
 
-#: ../SeriesPluginConfiguration.py:211
-msgid "Replace special characters in title"
-msgstr "Sonderzeichen im Titel ersetzen"
+msgid "Replace umlauts (ae, oe, ue) and other special characters in file names."
+msgstr "Umlaute (ae, oe, ue) und andere Sonderzeichen in Dateinamen ersetzen."
 
-#: ../ChannelEditor.py:389
 msgid "Reset channel list?"
 msgstr "Kanalliste zurücksetzen?"
 
-#: ../ChannelEditor.py:153
 msgid "Reset channels"
 msgstr "Kanäle zurücksetzen"
 
-#: ../SeriesPluginInfoScreen.py:280
 msgid "Retrieving Season, Episode and Title..."
-msgstr "Lade... Infos zu Staffel,  Folge und Titel..."
+msgstr "Lade Staffel, Folge und Titel..."
 
-#: ../ChannelEditor.py:237
-msgid "STB- / Web-Channel for bouquet:"
-msgstr "STB- / Web-Kanal für Bouquet:"
+msgid "Save"
+msgstr "Speichern"
 
-#: ../ChannelEditor.py:167
 msgid "Save and close"
 msgstr "Speichern und schließen"
 
-#: ../SeriesPluginInfoScreen.py:315
-#, fuzzy, python-brace-format
-msgid ""
-"Season: {rawseason}\n"
-"{title}"
-msgstr ""
-"Staffel: {rawseason:s}\n"
-"{title:s}"
+msgid "Search"
+msgstr "Suche"
 
-#: ../SeriesPluginInfoScreen.py:318
-#, fuzzy, python-brace-format
+msgid "Season when the SerienServer does not know it."
+msgstr "Staffel, wenn der SerienServer sie nicht kennt."
+
+#, python-brace-format
 msgid ""
 "Season: {rawseason}  Episode: {rawepisode}\n"
 "{title}"
 msgstr ""
-"Staffel: {rawseason:s}  Folge: {rawepisode:s}\n"
-"{title:s}"
+"Staffel: {rawseason}  Folge: {rawepisode}\n"
+"{title}"
 
-#: ../SeriesPluginConfiguration.py:266
+msgid "Seconds to wait for an answer. After two failures there are no requests for five minutes."
+msgstr "Wartezeit auf eine Antwort in Sekunden. Nach zwei Fehlern wird fünf Minuten lang nicht gefragt."
+
+msgid "Seconds until the message disappears. With 0 there is no message, with -1 it stays until it is closed."
+msgstr "Sekunden, bis die Meldung verschwindet. Bei 0 kommt keine Meldung, bei -1 bleibt sie, bis sie geschlossen wird."
+
+msgid "Select the channel of the SerienServer"
+msgstr "Den Sender des SerienServers auswählen"
+
 msgid "Send debug messages to shell"
 msgstr "Sende Debug Nachrichten (Shell)"
 
-#: ../SeriesPluginConfiguration.py:248
+msgid "SerienServer"
+msgstr "SerienServer"
+
 msgid "SerienServer API"
-msgstr ""
+msgstr "Adresse des SerienServers"
 
-#: ../plugin.py:27 ../Skins/InfoScreenFULLHD.xml ../Skins/InfoScreenHD.xml
-#: ../Skins/InfoScreenSD.xml ../Skins/InfoScreenXD.xml
-msgid "SeriesPlugin"
-msgstr "SeriesPlugin"
+msgid "Series name"
+msgstr "Serienname"
 
-#: ../SeriesPluginInfoScreen.py:150
+msgid "Series names"
+msgstr "Seriennamen"
+
+msgid "Series names, log file and information"
+msgstr "Seriennamen, Protokoll und Informationen"
+
 msgid "SeriesPlugin Info"
 msgstr "SeriesPlugin Information"
 
-#: ../Skins/Setup.xml
-#, fuzzy
 msgid "SeriesPlugin Setup"
-msgstr "SeriesPlugin"
+msgstr "SeriesPlugin Einstellungen"
 
-#: ../plugin.py:149 ../plugin.py:162 ../plugin.py:206
-msgid "SeriesPlugin extension exception "
-msgstr "SeriesPlugin Ausnahme Erweiterung"
+msgid "SeriesPlugin series names"
+msgstr "SeriesPlugin Seriennamen"
 
-#: ../plugin.py:138 ../plugin.py:181 ../spChannelContextMenu.py:62
-msgid "SeriesPlugin info exception "
-msgstr "SeriesPlugin Ausnahme Information"
+#, python-format
+msgid "Server: %s"
+msgstr "Server: %s"
 
-#: ../SeriesPluginBare.py:20
-msgid "SeriesPlugin is deactivated"
-msgstr "SeriesPlugin ist ausgeschaltet"
+msgid "Set the name the SerienServer uses for this series"
+msgstr "Den Namen festlegen, den der SerienServer für diese Serie verwendet"
 
-#: ../plugin.py:237 ../plugin.py:247 ../plugin.py:259 ../plugin.py:270
-#: ../plugin.py:283
-msgid "SeriesPlugin label exception "
-msgstr "SeriesPlugin Ausnahme Beschriftung"
+msgid "Settings of the receiver"
+msgstr "Einstellungen des Receivers"
 
-#: ../plugin.py:196
-msgid "SeriesPlugin renamer exception "
-msgstr "SeriesPlugin Ausnahme Umbenennen"
-
-#: ../plugin.py:128
-msgid "SeriesPlugin setup exception "
-msgstr "SeriesPlugin Ausnahme Einstellungen"
-
-#: ../plugin.py:94
-msgid "SeriesPlugin test exception "
-msgstr "SeriesPlugin Ausnahme Test"
-
-#: ../plugin.py:310 ../plugin.py:311
 msgid "Setup"
 msgstr "Einstellungen"
 
-#: ../SeriesPluginConfiguration.py:191
 msgid "Show Info in movie list menu"
 msgstr "Serien-Info im Filmlisten Menü anzeigen"
 
-#: ../SeriesPluginConfiguration.py:83
 msgid "Show Log"
 msgstr "Protokoll anzeigen"
 
-#: ../ShowLogScreen.py:52
 msgid "Show Log file"
 msgstr "Protokolldatei anzeigen (Log)"
 
-#: ../SeriesPluginConfiguration.py:192
 msgid "Show Rename in movie list menu"
 msgstr "Umbenennen im Filmlisten Menü anzeigen"
 
-#: ../SeriesPluginConfiguration.py:190
 msgid "Show in channel menu"
 msgstr "Serien-Info in Kanalauswahl anzeigen"
 
-#: ../SeriesPluginConfiguration.py:189
 msgid "Show in epg menu"
 msgstr "Serien-Info im EPG-Menü anzeigen"
 
-#: ../SeriesPluginConfiguration.py:188
 msgid "Show in extensions menu"
 msgstr "Serien-Info im Erweiterten Menü anzeigen"
 
-#: ../SeriesPluginConfiguration.py:187
 msgid "Show in info menu"
 msgstr "Serien-Info im Info Menü anzeigen"
 
-#: ../ChannelEditor.py:151
-msgid "Show popup to add Stb Channel"
-msgstr "Zeige Popup wenn STB Kanal hinzugefügt"
-
-#: ../plugin.py:28
 msgid "Show series info (SP)"
 msgstr "Serien-Info anzeigen (SP)"
 
-#: ../SeriesPlugin.py:439
+msgid "Show the episode: event information, channel list, movie list."
+msgstr "Folge anzeigen: Sendungsinformation, Kanalliste, Filmliste."
+
 msgid "Skip check because of pattern match"
-msgstr "Überspringe Prüfung wenn Vorlage übereinstimmt"
+msgstr "Übersprungen, der Name enthält schon Staffel und Folge:"
 
-#: ../SeriesPlugin.py:425
 msgid "Skip check during running records"
-msgstr "Überspringe Prüfung bei laufender Aufnahme"
+msgstr "Übersprungen, weil eine Aufnahme läuft"
 
-#: ../SeriesPluginConfiguration.py:225
 msgid "Skip search during records"
 msgstr "Suchen während einer Aufnahme deaktivieren"
 
-#: ../SeriesPluginConfiguration.py:224
 msgid "Skip search if pattern matches"
-msgstr "Überspringe Suche wenn Vorlage übereinstimmt"
+msgstr "Suche überspringen, wenn Vorlage übereinstimmt"
 
-#: ../Identifiers/SerienServer.py:50
 msgid "Skipping lookup because no begin timestamp is specified"
-msgstr "Übersprunge wenn keine Anfangszeit angegeben"
+msgstr "Übersprungen, weil die Anfangszeit fehlt"
 
-#: ../Identifiers/SerienServer.py:54 ../SeriesPluginTimer.py:137
 msgid "Skipping lookup because no channel is specified"
-msgstr "Übersprunge wenn kein Kanal angegeben"
+msgstr "Übersprungen, weil der Sender fehlt"
 
-#: ../Identifiers/SerienServer.py:46
 msgid "Skipping lookup because no show name is specified"
-msgstr "Übersprunge wenn kein Sendungsnamen angegeben"
+msgstr "Übersprungen, weil der Name der Sendung fehlt"
 
-#: ../Channels.py:231
 msgid "Skipping old channels file"
-msgstr "Überspringe alte Kanal Datei"
+msgstr "Die alte Senderdatei wird nicht gelesen"
 
-#: ../SeriesPluginRenamer.py:187
 msgid "Skipping rename because file already exists"
-msgstr "Überspringe Umbenennen wenn Datei bereits vorhanden ist"
+msgstr "Nicht umbenannt, weil die Datei schon vorhanden ist"
 
-#: ../SeriesPluginTimer.py:85
 msgid "Skipping timer because it is a just play timer"
-msgstr "Überspringe Timer wenn  es ein Wiedergabetimer ist"
+msgstr "Timer übersprungen, weil er nur umschaltet"
 
-#: ../SeriesPluginTimer.py:67
 msgid "Skipping timer because it is already handled"
-msgstr "Überspringe Timer wenn in Bearbeitung"
+msgstr "Timer übersprungen, weil er schon bearbeitet wurde"
 
-#: ../SeriesPluginTimer.py:56
 msgid "Skipping timer because it is already in queue"
-msgstr "Überspringe Timer wenn in Warteschleife vorhanden"
+msgstr "Timer übersprungen, weil er schon in der Warteschlange ist"
 
-#: ../SeriesPluginTimer.py:103
 #, python-format
 msgid "Skipping timer because it is already modified %s"
-msgstr "Überspringe Timer wenn %s bereits geändert sind"
+msgstr "Timer übersprungen, weil der Name schon geändert wurde: %s"
 
-#: ../SeriesPluginTimer.py:79
 msgid "Skipping timer because it is already running"
-msgstr "Überspringe Timer wenn er bereits ausgeführt wird"
+msgstr "Timer übersprungen, weil er schon läuft"
 
-#: ../SeriesPluginTimer.py:73
 msgid "Skipping timer because it starts in less than 60 seconds"
-msgstr "Überspringe Timer wenn er in weniger als 60 Sekunden startet"
+msgstr "Timer übersprungen, weil er in weniger als 60 Sekunden startet"
 
-#: ../SeriesPluginTimer.py:113
 msgid "Skipping timer because no event was found"
-msgstr "Überspringe Timer wenn kein Ereignis gefunden wurde"
+msgstr "Timer übersprungen, weil keine Sendung im EPG gefunden wurde"
 
-#: ../SeriesPluginConfiguration.py:234
 msgid "Socket timeout"
-msgstr "Zeitlimt für Anfragen zum Proxy (Sekunden)"
+msgstr "Zeitlimit für Anfragen (Sekunden)"
 
-#: ../SeriesPluginConfiguration.py:252
+#, python-format
+msgid "Source code: %s"
+msgstr "Quellcode: %s"
+
 msgid "Startup delay (in min)"
 msgstr "Startverzögerung (in Minuten)"
 
-#: ../TimeoutServerProxy.py:66
-msgid "Stop is enabled. To reactivate SeriesPlugin, just open the setup"
-msgstr ""
+#, python-format
+msgid "State of the server: %s"
+msgstr "Zustand des Servers: %s"
 
-#: ../SeriesPluginConfiguration.py:235
 msgid "Stop on ProtocolError"
-msgstr ""
+msgstr "Bei Serverfehler anhalten"
 
-#: ../SeriesPluginTimer.py:154
 #, python-format
 msgid "Success: %s"
 msgstr "Erfolgreich: %s"
 
-#: ../SeriesPluginInfoScreen.py:440
 msgid "Successfully renamed"
 msgstr "Erfolgreich umbenannt"
 
-#: ../SeriesPluginConfiguration.py:254
+msgid "The SerienServer is asked again after this time. An unknown episode is asked again after two hours at the latest."
+msgstr "Nach dieser Zeit wird der SerienServer erneut gefragt, bei einer unbekannten Folge spätestens nach zwei Stunden."
+
+#, python-format
+msgid "The SerienServer is not reachable, next attempt at %s."
+msgstr "Der SerienServer ist nicht erreichbar, nächster Versuch um %s Uhr."
+
+msgid "The SerienServer is not reachable."
+msgstr "Der SerienServer ist nicht erreichbar."
+
+msgid "The SerienServer reported an error, no more requests until the next restart."
+msgstr "Der SerienServer hat einen Fehler gemeldet, keine Abfragen mehr bis zum nächsten Neustart."
+
+msgid "The certificate of the SerienServer could not be checked. Check the date of the receiver or select 'Not encrypted (HTTP)' in the setup."
+msgstr "Das Zertifikat des SerienServers konnte nicht geprüft werden. Prüfe das Datum des Receivers oder wähle in den Einstellungen 'Unverschlüsselt (HTTP)'."
+
+msgid "The channel editor starts with the channels of this bouquet."
+msgstr "Der Kanal-Editor beginnt mit den Sendern dieses Bouquets."
+
+msgid "The channel file could not be read."
+msgstr "Die Datei mit den Sendern konnte nicht gelesen werden."
+
+msgid "The file could not be written."
+msgstr "Die Datei konnte nicht geschrieben werden."
+
+msgid "The file with the series names could not be read."
+msgstr "Die Datei mit den Seriennamen konnte nicht gelesen werden."
+
+msgid "The key for date and time in the EPG offers the series information as second choice."
+msgstr "Die Taste für Datum und Uhrzeit bietet im EPG zusätzlich die Serien-Info an."
+
+msgid "The series is searched with this name first. Clear the text to remove the entry."
+msgstr "Die Serie wird zuerst mit diesem Namen gesucht. Ein leerer Text löscht den Eintrag."
+
+msgid "These characters are removed from the name, the description and the title."
+msgstr "Diese Zeichen werden aus Name, Beschreibung und Titel entfernt."
+
+msgid "This is a setting of the AutoTimer plugin."
+msgstr "Dies ist eine Einstellung des AutoTimers."
+
+msgid "This is a setting of the receiver."
+msgstr "Dies ist eine Einstellung des Receivers."
+
+msgid "Time between two checks of the timer list."
+msgstr "Zeit zwischen zwei Prüfungen der Timerliste."
+
 msgid "Timeout (in min)"
 msgstr "Zeitlimit (in Minuten)"
 
-#: ../SeriesPluginConfiguration.py:239
-#, fuzzy
 msgid "Timeout for Error Popups"
-msgstr "Anzeigedauer Warnungen (Popup)"
+msgstr "Anzeigedauer Fehler (Popup)"
 
-#: ../SeriesPluginConfiguration.py:237
 msgid "Timeout for Success Popups"
-msgstr "Anzeigedauer für erfolgreiche Popups"
+msgstr "Anzeigedauer Erfolg (Popup)"
 
-#: ../SeriesPluginConfiguration.py:238
 msgid "Timeout for Warnings Popups"
 msgstr "Anzeigedauer Warnungen (Popup)"
 
-#: ../SeriesPluginTimer.py:189
-#, python-format
-msgid "Timer rename has been finished with %d errors:\n"
-msgstr "Timer umbenennen wurde beendet mit %d Fehlern:\n"
+msgid "Timers"
+msgstr "Timer"
 
-#: ../SeriesPluginConfiguration.py:222
+#, python-format
+msgid "Timers that could not be renamed: %d"
+msgstr "Nicht umbenannte Timer: %d"
+
+msgid "Timers with this tag are not looked up again."
+msgstr "Timer mit diesem Tag werden nicht noch einmal abgefragt."
+
 msgid "Title search depths"
 msgstr "Titel Suchtiefe"
 
-#: ../SeriesPluginTimer.py:123
 #, python-format
 msgid "Try to find infos for %s"
 msgstr "Versuche Informationen zu finden für %s"
 
-#: ../SeriesPluginConfiguration.py:218
-msgid "Use legacy filenames"
-msgstr "Verwende ältere Dateinamen"
+msgid "Use HTTP only when the encrypted connection does not work."
+msgstr "HTTP nur verwenden, wenn die verschlüsselte Verbindung nicht funktioniert."
 
-#: ../SeriesPluginConfiguration.py:267
+msgid "Use legacy filenames"
+msgstr "Umlaute in Dateinamen ersetzen (ä zu ae)"
+
+msgid "Use local caching"
+msgstr "Antworten zwischenspeichern"
+
+msgid "When disabled, a recording is not renamed if the new file already exists."
+msgstr "Ausgeschaltet wird eine Aufnahme nicht umbenannt, wenn es die neue Datei schon gibt."
+
+msgid "When nothing is found, search again without the last word, up to this number of times."
+msgstr "Ohne Treffer erneut ohne das letzte Wort suchen, höchstens so oft."
+
 msgid "Write debug messages into file"
 msgstr "Schreibe Fehlerprotokoll in Datei (Log)"
 
-#: ../SeriesPlugin.py:122
-msgid "Your autotimer is deprecated"
-msgstr "Deine Autotimer Version ist veraltet"
+msgid "Write the messages of the plugin to a file of its own."
+msgstr "Die Meldungen des Plugins in eine eigene Datei schreiben."
 
-#: ../DirectoryPatterns.py:75 ../FilePatterns.py:168
+msgid "Write the messages of the plugin to the log of the receiver."
+msgstr "Die Meldungen des Plugins in das Protokoll des Receivers schreiben."
+
 msgid "Your pattern file is corrupt"
-msgstr "Vorlage Datei ist beschädigt"
+msgstr "Die Vorlagendatei ist beschädigt"
 
-#: ../SeriesPluginInfoScreen.py:309
-#, fuzzy, python-brace-format
-msgid "{title}"
-msgstr "{title:s}"
+#, python-format
+msgid "reachable, %d channels"
+msgstr "erreichbar, %d Sender"

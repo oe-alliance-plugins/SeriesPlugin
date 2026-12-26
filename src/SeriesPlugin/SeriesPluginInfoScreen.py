@@ -1,510 +1,225 @@
-# -*- coding: utf-8 -*-
-#######################################################################
-#
-#    Series Plugin for Enigma-2
-#    Coded by betonme (c) 2012 <glaserfrank(at)gmail.com>
-#    Support: http://www.i-have-a-dreambox.com/wbb2/thread.php?threadid=TBD
-#
-#    This program is free software; you can redistribute it and/or
-#    modify it under the terms of the GNU General Public License
-#    as published by the Free Software Foundation; either version 2
-#    of the License, or (at your option) any later version.
-#
-#    This program is distributed in the hope that it will be useful,
-#    but WITHOUT ANY WARRANTY; without even the implied warranty of
-#    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-#    GNU General Public License for more details.
-#
-#######################################################################
+# SeriesPlugin for Enigma2, (c) 2012 betonme and contributors
+# License: GPLv2 or later, see the file LICENSE
 
-import os
-import re
+from os.path import exists, join
+from time import localtime, strftime
 
+from enigma import eEPGCache, eServiceEvent, eServiceReference
 
-# for localized messages
-from . import _
-#from time import time
-from datetime import datetime
-
-# Config
-from Components.config import config
-
-from Screens.Screen import Screen
-from Screens.MessageBox import MessageBox
-from Screens.ChannelSelection import ChannelSelectionBase
-
-from Components.ActionMap import ActionMap
+from Components.ActionMap import HelpableActionMap
 from Components.Button import Button
 from Components.Label import Label
-from Components.ScrollLabel import ScrollLabel
 from Components.Pixmap import Pixmap
-
-from enigma import eEPGCache, eServiceReference, eServiceCenter, iServiceInformation, ePicLoad, eServiceEvent
-from ServiceReference import ServiceReference
-
-from RecordTimer import RecordTimerEntry, parseEvent, AFTEREVENT
-from Screens.TimerEntry import TimerEntry
+from Components.ScrollLabel import ScrollLabel
 from Components.UsageConfig import preferredTimerPath
+from RecordTimer import AFTEREVENT, RecordTimerEntry, parseEvent
+from Screens.HelpMenu import HelpableScreen
+from Screens.MessageBox import MessageBox
+from Screens.Screen import Screen
 from Screens.TimerEdit import TimerSanityConflict
-
+from Screens.TimerEntry import TimerEntry
+from Screens.VirtualKeyBoard import VirtualKeyBoard
+from ServiceReference import ServiceReference
 from Tools.BoundFunction import boundFunction
-from Tools.Directories import resolveFilename, SCOPE_PLUGINS
+from Tools.LoadPixmap import LoadPixmap
 
-from enigma import getDesktop
-
-# Plugin internal
-from .SeriesPlugin import getInstance
-from .Logger import log
-from .Channels import getChannel
-
-# Constants
-PIXMAP_PATH = os.path.join(resolveFilename(SCOPE_PLUGINS), "Extensions/SeriesPlugin/Logos/")
-
-instance = None
+from . import PLUGINPATH, _
+from .SeriesPlugin import seriesPlugin
+from .SeriesPluginRenamer import Recording
 
 
-#######################################################
-# Info screen
-class SeriesPluginInfoScreen(Screen):
+class SeriesPluginInfoScreen(Screen, HelpableScreen):
+	"""Season, episode and title of an event or a recording.
 
-	desktop = getDesktop(0)
-	desktopSize = desktop and desktop.size()
-	dwidth = desktopSize and desktopSize.width()
-	if dwidth == 1920:
-		skinFile = os.path.join(resolveFilename(SCOPE_PLUGINS), "Extensions/SeriesPlugin/Skins/InfoScreenFULLHD.xml")
-	elif dwidth == 1280:
-		skinFile = os.path.join(resolveFilename(SCOPE_PLUGINS), "Extensions/SeriesPlugin/Skins/InfoScreenHD.xml")
-	elif dwidth == 1024:
-		skinFile = os.path.join(resolveFilename(SCOPE_PLUGINS), "Extensions/SeriesPlugin/Skins/InfoScreenXD.xml")
-	else:
-		skinFile = os.path.join(resolveFilename(SCOPE_PLUGINS), "Extensions/SeriesPlugin/Skins/InfoScreenSD.xml")
+	For skinners: "logo" (source of the data), "event_title", "event_episode" (state or result), "event_description",
+	"datetime", "duration", "channel" and "key_red" to "key_blue". "cover" and "state" are not used."""
 
-	skin = open(skinFile).read()
+	# Old names of the attributes: OpenViX does not know the new ones.
+	skin = """
+	<screen name="SeriesPluginInfoScreen" position="center,center" size="1100,600" resolution="1280,720">
+		<widget name="event_title" position="20,14" size="740,70" font="Regular;26" valign="center" />
+		<eLabel position="772,18" size="316,60" backgroundColor="#00e0e0e0" />
+		<widget name="logo" position="780,24" size="300,48" alphatest="blend" scale="1" zPosition="1" />
+		<eLabel position="20,92" size="1060,1" backgroundColor="#00666666" />
+		<widget name="event_episode" position="20,104" size="1060,130" font="Regular;22" foregroundColor="#00ffc000" />
+		<widget name="event_description" position="20,246" size="1060,240" font="Regular;20" />
+		<eLabel position="20,496" size="1060,1" backgroundColor="#00666666" />
+		<widget name="datetime" position="20,504" size="300,30" font="Regular;20" valign="center" />
+		<widget name="duration" position="340,504" size="200,30" font="Regular;20" valign="center" />
+		<widget name="channel" position="560,504" size="520,30" font="Regular;20" valign="center" halign="right" noWrap="1" />
+		<widget name="key_red" position="20,548" size="200,40" font="Regular;20" valign="center" halign="center" backgroundColor="#009f1313" foregroundColor="#00ffffff" />
+		<widget name="key_green" position="230,548" size="200,40" font="Regular;20" valign="center" halign="center" backgroundColor="#001f771f" foregroundColor="#00ffffff" />
+		<widget name="key_yellow" position="440,548" size="200,40" font="Regular;20" valign="center" halign="center" backgroundColor="#00a08500" foregroundColor="#00ffffff" />
+	</screen>"""
 
 	def __init__(self, session, service=None, event=None):
-		if session:
-			Screen.__init__(self, session)
-
-			global instance
-			instance = self
-
-		self.session = session
+		Screen.__init__(self, session)
+		HelpableScreen.__init__(self)
 		self.skinName = ["SeriesPluginInfoScreen"]
-
-		self["logo"] = Pixmap()
-		self["cover"] = Pixmap()
-		self["state"] = Pixmap()
-
-		self["event_title"] = Label()
-		self["event_episode"] = Label()
-		self["event_description"] = ScrollLabel()
-		self["datetime"] = Label()
-		self["channel"] = Label()
-		self["duration"] = Label()
-
-		self["key_red"] = Button("")				# Rename or Record
-		self["key_green"] = Button("")			# Trakt Seen / Not Seen
-		self["key_yellow"] = Button("")			# Show all Episodes of current season
-		self["key_blue"] = Button("")				# Show all Seasons
-
-		self.redButtonFunction = None
-
-		#TODO HelpableActionMap
-		self["actions"] = ActionMap(["OkCancelActions", "EventViewActions", "DirectionActions", "ColorActions"],
-		{
-			"cancel": self.close,
-			"ok": self.close,
-			"up": self["event_description"].pageUp,
-			"down": self["event_description"].pageDown,
-			"red": self.redButton,
-			"prevEvent": self.prevEpisode,
-			"nextEvent": self.nextEpisode,
-
-			#TODO
-			#"pageUp":    self.pageUp,
-			#"pageDown":  self.pageDown,
-			#"openSimilarList": self.openSimilarList
-		})
-
-		log.info("SeriesPluginInfo:", service, event)
-		self.service = service
-		self.event = event
-
-		self.name = ""
-		self.short = ""
-		self.data = None
-
-		self.path = None
-		self.eservice = None
-
-		self.epg = eEPGCache.getInstance()
-		self.serviceHandler = eServiceCenter.getInstance()
-		self.seriesPlugin = getInstance()
-
-		if session:
-			self.onLayoutFinish.append(self.layoutFinished)
-		else:
-			self.getEpisode()
-
-	def layoutFinished(self):
 		self.setTitle(_("SeriesPlugin Info"))
+		self.event = event if isinstance(event, eServiceEvent) else None
+		self.name = ""
+		self.data = None
+		self.recording = None
+		self.lookup = (0, None)
+		self.newTimer = None
+		self.opened = True
+		self.service = self.getService(service)
+		for name in ("logo", "cover", "state"):
+			self[name] = Pixmap()
+		for name in ("event_title", "event_episode", "datetime", "channel", "duration"):
+			self[name] = Label()
+		self["event_description"] = ScrollLabel()
+		self["key_red"] = Button(_("Close"))
+		self["key_green"] = Button("")
+		self["key_yellow"] = Button("")
+		self["key_blue"] = Button("")  # Only for existing skins.
+		self["actions"] = HelpableActionMap(self, ["OkCancelActions", "DirectionActions", "ColorActions"], {
+			"cancel": (self.close, _("Close")),
+			"ok": (self.close, _("Close")),
+			"red": (self.close, _("Close")),
+			"green": (self.keyAlias, _("Set the name the SerienServer uses for this series")),
+			"yellow": (self.keyAction, _("Record the event or rename the recording")),
+			"up": (self["event_description"].pageUp, _("Previous page")),
+			"down": (self["event_description"].pageDown, _("Next page"))
+		})
+		self.onLayoutFinish.append(self.showEvent)
+		self.onClose.append(self.closed)
 
+	def closed(self):
+		self.opened = False
+
+	def getService(self, service):
+		if hasattr(service, "getCurrentSelection"):  # A channel list.
+			service = service.getCurrentSelection()
+		if isinstance(service, ServiceReference):
+			service = service.ref
+		elif isinstance(service, str):
+			service = eServiceReference(service)
+		return service or self.session.nav.getCurrentlyPlayingServiceReference()
+
+	def setButton(self, name, text):
+		self[name].setText(text)
+		if text:
+			self[name].show()
+		else:
+			self[name].hide()
+
+	def showEvent(self):
+		self["key_blue"].hide()
+		self.setButton("key_green", "")
+		self.setButton("key_yellow", "")
+		if self.service and self.service.valid():
+			if self.service.getPath().startswith("/") and exists(self.service.getPath()):
+				self.recording = Recording(self.service)
+				self.event = self.recording.event
+				channel = self.recording.getChannel()
+				self.showLookup(self.recording.getName(), self.recording.getBegin(), self.recording.getDuration(), channel)
+			else:
+				if self.event is None:
+					self.event = eEPGCache.getInstance().lookupEventTime(self.service, -1)
+				if self.event:
+					self.showLookup(self.event.getEventName() or "", self.event.getBeginTime(), self.event.getDuration(), self.service)
+				else:
+					self["channel"].setText(seriesPlugin.channels.getName(self.service))
+					self["event_episode"].setText(_("No event information found"))
+		else:
+			self["event_episode"].setText(_("No valid selection!"))
+
+	def showLookup(self, name, begin, duration, channel):
+		self.name = name
+		self.lookup = (begin, channel)
+		self["event_title"].setText(name)
+		texts = [self.event.getShortDescription() or "", self.event.getExtendedDescription() or ""] if self.event else []
+		self["event_description"].setText("\n".join([x for x in texts if x and x != name]))
+		self["datetime"].setText(strftime("%d.%m.%Y, %H:%M", localtime(begin)))
+		self["duration"].setText(_("%d min") % (duration // 60))
+		self["channel"].setText(seriesPlugin.channels.getName(channel) if channel else "")
+		logo = LoadPixmap(join(PLUGINPATH, "Logos", "Fernsehserien.png" if self.recording else "Wunschliste.png"))
+		if logo and self["logo"].instance:
+			self["logo"].instance.setPixmap(logo)
 		self.getEpisode()
 
 	def getEpisode(self):
-		self.name = ""
-		self.short = ""
+		begin, channel = self.lookup
 		self.data = None
-		begin, end, duration = 0, 0, 0
-		ext, channel = "", ""
-
-		future = True
-		today = False
-		elapsed = False
-
-		if self.service:
-			service = self.service
-		else:
-			service = self.service = self.session and self.session.nav.getCurrentlyPlayingServiceReference()
-
-		ref = None
-
-		if isinstance(service, eServiceReference):
-			#ref = service  #Problem EPG
-			self.eservice = service
-			self.path = service.getPath()
-			if self.path:
-				# Service is a movie reference
-				info = self.serviceHandler.info(service)
-				ref = info.getInfoString(service, iServiceInformation.sServiceref)
-				sref = ServiceReference(ref)
-				ref = sref.ref
-				channel = sref.getServiceName()
-				if not channel:
-					ref = str(ref)
-					ref = re.sub('::.*', ':', ref)
-					sref = ServiceReference(ref)
-					ref = sref.ref
-					channel = sref.getServiceName().replace('\xc2\x86', '').replace('\xc2\x87', '')
-				# Get information from record meta files
-				self.event = info and info.getEvent(service)
-				future = False
-				today = False
-				elapsed = True
-				log.debug("eServiceReference movie", str(ref))
-			else:
-				# Service is channel reference
-				ref = service
-				channel = ServiceReference(str(service)).getServiceName() or ""
-				if not channel:
-					try:
-						channel = ServiceReference(service.toString()).getServiceName() or ""
-					except Exception:
-						pass
-				# Get information from event
-				log.debug("eServiceReference channel", str(ref))
-
-		elif isinstance(service, ServiceReference):
-			ref = service.ref
-			channel = service.getServiceName()
-			log.debug("ServiceReference", str(ref))
-
-		elif isinstance(service, ChannelSelectionBase):
-			ref = service.getCurrentSelection()
-			channel = ServiceReference(ref).getServiceName() or ""
-			log.debug("ChannelSelectionBase", str(ref))
-
-		# Fallbacks
-		if ref is None:
-			ref = self.session and self.session.nav.getCurrentlyPlayingServiceReference()
-			channel = getChannel(ref)
-
-			log.debug("Fallback ref", ref, str(ref), channel)
-
-		if not isinstance(self.event, eServiceEvent):
-			try:
-				self.event = ref.valid() and self.epg.lookupEventTime(ref, -1)
-			except Exception:
-				# Maybe it is an old reference
-				# Has the movie been renamed earlier?
-				# Refresh / reload the list?
-				self["event_episode"].setText("No valid selection!")
-				log.debug("No valid selection", str(ref))
-				return
-			# Get information from epg
-			future = False
-			today = True
-			elapsed = False
-			log.debug("Fallback event", self.event)
-
-		self.service = ref
-
-		if self.event:
-			self.name = self.event.getEventName() or ""
-			begin = self.event.getBeginTime() or 0
-			duration = self.event.getDuration() or 0
-			end = begin + duration or 0
-			# We got the exact margins, no need to adapt it
-			self.short = self.event.getShortDescription() or ""
-			ext = self.event.getExtendedDescription() or ""
-			log.debug("event")
-
-		if not begin:
-			info = self.serviceHandler.info(eServiceReference(str(ref)))
-			#log.debug("info")
-			if info:
-				#log.debug("if info")
-				begin = info.getInfo(ref, iServiceInformation.sTimeCreate) or 0
-				if begin:
-					duration = info.getLength(ref) or 0
-					end = begin + duration or 0
-					log.debug("sTimeCreate")
-				else:
-					end = os.path.getmtime(ref.getPath()) or 0
-					duration = info.getLength(ref) or 0
-					begin = end - duration or 0
-					log.debug("sTimeCreate else")
-			elif ref:
-				path = ref.getPath()
-				#log.debug("getPath")
-				if path and os.path.exists(path):
-					begin = os.path.getmtime(path) or 0
-					log.debug("getmtime")
-
-				# We don't know the exact margins, we will assume the E2 default margins
-				log.debug("We don't know the exact margins, we will assume the E2 default margins")
-				begin = begin + (config.recording.margin_before.value * 60)
-				end = end - (config.recording.margin_after.value * 60)
-
-		if self.session:
-			self.updateScreen(self.name, _("Retrieving Season, Episode and Title..."), self.short, ext, begin, duration, channel)
-
-		logo = self.seriesPlugin.getLogo(future, today, elapsed)
-		if logo:
-			logopath = os.path.join(PIXMAP_PATH, logo + ".png")
-
-			if self.session and os.path.exists(logopath):
-				self.loadPixmap("logo", logopath)
-		try:
-			log.debug("getEpisode:", self.name, begin, end, ref)
-			self.seriesPlugin.getEpisode(
-					self.episodeCallback,
-					self.name, begin, end, ref, future=future, today=today, elapsed=elapsed, block=False
-				)
-		except Exception as e:
-			log.exception("exception:", str(e))
-			self.episodeCallback(str(e))
+		self.setButton("key_yellow", "")
+		self["event_episode"].setText(_("Retrieving Season, Episode and Title..."))
+		seriesPlugin.getEpisode(self.episodeCallback, self.name, begin, channel)
 
 	def episodeCallback(self, data=None):
-		#TODO episode list handling
-		#store the list and just open the first one
-
-		log.debug("episodeCallback", data)
-		#log.debug(data)
-		if data and isinstance(data, dict):
-			# Episode data available
-			self.data = data
-
-			if data['rawseason'] == "" and data['rawepisode'] == "":
-				custom = _("{title}").format(**data)
-
-			elif data['rawseason'] == "":
-				custom = _("Episode: {rawepisode}\n{title}").format(**data)
-
-			elif data['rawepisode'] == "":
-				custom = _("Season: {rawseason}\n{title}").format(**data)
-
-			else:
-				custom = _("Season: {rawseason}  Episode: {rawepisode}\n{title}").format(**data)
-
-			try:
-				self.setColorButtons()
-			except Exception as e:
-				# Screen already closed
-				log.debug("exception:", str(e))
-				pass
-		elif data:
-			custom = str(data)
-		else:
-			custom = _("No matching episode found")
-
-		# Check if the dialog is already closed
-		try:
-			self["event_episode"].setText(custom)
-		except Exception as e:
-			# Screen already closed
-			log.debug("exception:", str(e))
-			pass
-
-	def updateScreen(self, name, episode, short, ext, begin, duration, channel):
-		# Adapted from EventView
-		self["event_title"].setText(name)
-		self["event_episode"].setText(episode)
-
-		text = ""
-		if short and short != name:
-			text = short
-		if ext:
-			if text:
-				text += '\n'
-			text += ext
-		self["event_description"].setText(text)
-
-		self["datetime"].setText(datetime.fromtimestamp(begin).strftime("%d.%m.%Y, %H:%M"))
-		self["duration"].setText(_("%d min") % ((duration) / 60))
-		self["channel"].setText(channel)
-
-	# Handle pixmaps
-	def loadPixmap(self, widget, path):
-		size = self[widget].instance.size()
-		self.picload = ePicLoad()
-		self.picload_conn = None
-		try:
-			self.picload_conn = self.picload.PictureData.connect(boundFunction(self.loadPixmapCallback, widget))
-		except Exception:
-			self.picload_conn = True
-			self.picload.PictureData.get().append(boundFunction(self.loadPixmapCallback, widget))
-		if self.picload and self.picload_conn:
-			self.picload.setPara((size.width(), size.height(), 1, 1, False, 1, "#00000000"))  # Background dynamically
-			if self.picload.startDecode(path) != 0:
-				del self.picload
-
-	def loadPixmapCallback(self, widget, picInfo=None):
-		if self.picload and picInfo:
-			ptr = self.picload.getData()
-			if ptr is not None:
-				self[widget].instance.setPixmap(ptr)
-				self[widget].show()
-			del self.picload
-			self.picload_conn = None
-
-	# Overwrite Screen close function
-	def close(self):
-		log.debug("user close")
-
-		global instance
-		instance = None
-
-		# Call baseclass function
-		Screen.close(self)
-
-	def setColorButtons(self):
-		try:
-			log.debug("event eit", self.event and self.event.getEventId())
-			if self.service and self.data:
-
-				if self.path and os.path.exists(self.path):
-					# Record file exists
-					self["key_red"].setText(_("Rename"))
-					self.redButtonFunction = self.keyRename
+		if getattr(self, "opened", False):  # The attributes are removed when the screen is closed.
+			if isinstance(data, dict):
+				self.data = data
+				text = _("Season: {rawseason}  Episode: {rawepisode}\n{title}").format(**data)
+				if self.recording:
+					self.setButton("key_yellow", _("Rename"))
 				elif self.event and self.event.getEventId():
-					# Event exists
-					#if (not self.service.flags & eServiceReference.isGroup) and self.service.getPath() and self.service.getPath()[0] == '/'
-					#for timer in self.session.nav.RecordTimer.timer_list:
-					#	if timer.eit == eventid and timer.service_ref.ref.toString() == refstr:
-					#		cb_func = lambda ret : not ret or self.removeTimer(timer)
-					self["key_red"].setText(_("Record"))
-					self.redButtonFunction = self.keyRecord
-				else:
-					self["key_red"].setText("")
-					self.redButtonFunction = None
+					self.setButton("key_yellow", _("Record"))
 			else:
-				self["key_red"].setText("")
-				self.redButtonFunction = None
-		except Exception as e:
-			# Screen already closed
-			log.debug("exception:", e)
+				text = str(data) if data else _("No matching episode found")
+			self["event_episode"].setText(text)
+			self.setButton("key_green", _("Series name"))
 
-	def redButton(self):
-		if callable(self.redButtonFunction):
-			self.redButtonFunction()
+	# Other name for the series
 
-	def prevEpisode(self):
-		if self.service and self.data:
-			pass
+	def keyAlias(self):
+		if self["key_green"].getText():
+			name = seriesPlugin.getSeriesName(self.name)
+			self.session.openWithCallback(self.aliasCallback, VirtualKeyBoard, title=_("Name of '%s' at the SerienServer") % name, text=seriesPlugin.aliases.get(name) or name)
 
-	def nextEpisode(self):
-		if self.service and self.data:
-			pass
+	def aliasCallback(self, text=None):
+		if text is not None:
+			name = seriesPlugin.getSeriesName(self.name)
+			seriesPlugin.aliases.set(name, "" if text.strip() == name else text)
+			self.getEpisode()
 
-	def keyRename(self):
-		log.debug("keyRename")
-		ref = self.eservice
-		if ref and self.data:
-			path = ref.getPath()
-			if path and os.path.exists(path):
-				from .SeriesPluginRenamer import rename
-				if rename(path, self.name, self.short, self.data) is True:
-					self["key_red"].setText("")
-					self.redButtonFunction = None
-					self.session.open(MessageBox, _("Successfully renamed"), MessageBox.TYPE_INFO)
-				else:
-					self.session.open(MessageBox, _("Renaming failed"), MessageBox.TYPE_ERROR)
+	# Rename or record
 
-	# Adapted from current openATV timer creation flow
-	def keyRecord(self):
-		log.debug("keyRecord")
-		if not (self.event and self.service):
-			return
+	def keyAction(self):
+		if self["key_yellow"].getText() and self.data:
+			if self.recording:
+				self.renameRecording()
+			else:
+				self.recordEvent()
 
-		event = self.event
-		ref = self.service
-		eventid = event.getEventId()
-
-		if isinstance(ref, ServiceReference):
-			serviceref = ref
-			refstr = ref.ref.toString()
+	def renameRecording(self):
+		result = self.recording.rename(self.data)
+		if result is True:
+			self.setButton("key_yellow", "")
+			self.session.open(MessageBox, _("Successfully renamed"), MessageBox.TYPE_INFO)
 		else:
-			eref = ref if isinstance(ref, eServiceReference) else eServiceReference(str(ref))
-			serviceref = ServiceReference(eref)
-			refstr = eref.toString()
+			self.session.open(MessageBox, f"{_('Renaming failed')}\n\n{result}", MessageBox.TYPE_ERROR)
 
-		for timer in self.session.nav.RecordTimer.timer_list:
-			if timer.eit == eventid and timer.service_ref.ref.toString() == refstr:
-				cb_func = lambda ret: not ret or self.removeTimer(timer)  # noqa E731
-				self.session.openWithCallback(cb_func, MessageBox, _("Do you really want to delete %s?") % event.getEventName())
-				return
-
-		newEntry = RecordTimerEntry(serviceref, checkOldTimers=True, dirname=preferredTimerPath(), *parseEvent(event, isZapTimer=False), justplay=False)
-
-		from .SeriesPlugin import refactorTitle, refactorDescription
-		if self.data:
-			newEntry.name = refactorTitle(newEntry.name, self.data)
-			newEntry.description = refactorDescription(newEntry.description, self.data)
-
-		self.timerAddEntry = newEntry
-		self.session.openWithCallback(self.finishedAdd, TimerEntry, newEntry)
-
-	def removeTimer(self, timer):
-		log.debug("remove Timer")
-		timer.afterEvent = AFTEREVENT.NONE
-		self.session.nav.RecordTimer.removeEntry(timer)
-		#self["key_green"].setText(_("Add timer"))
-		#self.key_green_choice = self.ADD_TIMER
-
-	def finishedAdd(self, answer):
-		log.debug("finished add")
-		entry = None
-
-		if isinstance(answer, bool):
-			if answer:
-				entry = getattr(self, "timerAddEntry", None)
+	def recordEvent(self):
+		eventId = self.event.getEventId()
+		reference = self.service.toString()
+		present = [x for x in self.session.nav.RecordTimer.timer_list if x.eit == eventId and x.service_ref.ref.toString() == reference]
+		if present:
+			self.session.openWithCallback(boundFunction(self.removeTimer, present[0]), MessageBox, _("Do you really want to delete %s?") % self.event.getEventName())
 		else:
-			if answer and answer[0]:
-				entry = answer[1]
+			self.newTimer = RecordTimerEntry(ServiceReference(self.service), *parseEvent(self.event), checkOldTimers=True, dirname=preferredTimerPath())
+			self.newTimer.justplay = False
+			self.newTimer.name = seriesPlugin.refactor.title(self.newTimer.name, self.data)
+			self.newTimer.description = seriesPlugin.refactor.description(self.newTimer.description, self.data)
+			self.session.openWithCallback(self.finishedAdd, TimerEntry, self.newTimer)
 
-		if entry is None:
-			log.debug("Timeredit aborted")
-			return
+	def removeTimer(self, timer, answer):
+		if answer:
+			timer.afterEvent = AFTEREVENT.NONE
+			self.session.nav.RecordTimer.removeEntry(timer)
 
-		simulTimerList = self.session.nav.RecordTimer.record(entry)
-		if simulTimerList is not None:
-			for x in simulTimerList:
-				if x.setAutoincreaseEnd(entry):
-					self.session.nav.RecordTimer.timeChanged(x)
-			simulTimerList = self.session.nav.RecordTimer.record(entry)
-			if simulTimerList is not None:
-				self.session.openWithCallback(self.finishSanityCorrection, TimerSanityConflict, simulTimerList)
-
-	def finishSanityCorrection(self, answer):
-		self.finishedAdd(answer)
+	def finishedAdd(self, answer=None):  # True or (True, timer), depending on the image.
+		if isinstance(answer, tuple):
+			timer = answer[1] if answer[0] else None
+		else:
+			timer = self.newTimer if answer else None
+		if timer:
+			conflicts = self.session.nav.RecordTimer.record(timer)
+			if conflicts:
+				for conflict in conflicts:
+					if conflict.setAutoincreaseEnd(timer):
+						self.session.nav.RecordTimer.timeChanged(conflict)
+				conflicts = self.session.nav.RecordTimer.record(timer)
+				if conflicts:
+					self.session.openWithCallback(self.finishedAdd, TimerSanityConflict, conflicts)

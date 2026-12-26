@@ -1,322 +1,141 @@
-# -*- coding: utf-8 -*-
-#######################################################################
-#
-#    Series Plugin for Enigma-2
-#    Coded by betonme (c) 2012 <glaserfrank(at)gmail.com>
-#    Support: http://www.i-have-a-dreambox.com/wbb2/thread.php?threadid=TBD
-#
-#    This program is free software; you can redistribute it and/or
-#    modify it under the terms of the GNU General Public License
-#    as published by the Free Software Foundation; either version 2
-#    of the License, or (at your option) any later version.
-#
-#    This program is distributed in the hope that it will be useful,
-#    but WITHOUT ANY WARRANTY; without even the implied warranty of
-#    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-#    GNU General Public License for more details.
-#
-#######################################################################
+# SeriesPlugin for Enigma2, (c) 2012 betonme and contributors
+# License: GPLv2 or later, see the file LICENSE
 
-import os
-import re
-from glob import glob  # Py3 ,escape
+from glob import escape, glob
+from os import rename
+from os.path import basename, dirname, exists, getmtime, isfile, join, splitext
 
-# for localized messages
-from . import _
+from enigma import eServiceCenter, iServiceInformation
 
-# Config
 from Components.config import config
-
 from Screens.MessageBox import MessageBox
-
-from Tools.BoundFunction import boundFunction
-from Tools.ASCIItranslit import ASCIItranslit
-
-from enigma import eServiceCenter, iServiceInformation, eServiceReference
 from ServiceReference import ServiceReference
+from Tools.ASCIItranslit import ASCIItranslit
+from Tools.BoundFunction import boundFunction
 
-# Plugin internal
-from .SeriesPlugin import getInstance, refactorTitle, refactorDescription, refactorDirectory
+from . import _
 from .Logger import log
+from .SeriesPlugin import seriesPlugin
 
 
-CompiledRegexpGlobEscape = re.compile(r'([\[\]\?*])')  # "[\\1]"
+class Recording:
+	"""Data of a recording and the renaming of its files."""
 
+	def __init__(self, service):
+		self.service = service
+		self.path = service.getPath()
+		self.info = eServiceCenter.getInstance().info(service)
+		self.event = self.info and self.info.getEvent(service)
 
-# By Bin4ry
-def newLegacyEncode(string):
-	string2 = ""
-	for z, char in enumerate(string):
-		i = ord(char)
-		if i < 33:
-			string2 += " "
-		elif i in ASCIItranslit:
-			# There is a bug in the E2 ASCIItranslit some (not all) german-umlaut(a) -> AE
-			if char.islower():
-				string2 += ASCIItranslit[i].lower()
+	def getName(self):
+		name = self.event and self.event.getEventName()
+		if not name:
+			name = (self.service.getName() or (self.info.getName(self.service) if self.info else "") or "").removesuffix(".ts")
+		return name
+
+	def getChannel(self):
+		return self.info.getInfoString(self.service, iServiceInformation.sServiceref) if self.info else ""
+
+	def getDuration(self):
+		return max((self.event.getDuration() if self.event else 0) or (self.info.getLength(self.service) if self.info else 0), 0)
+
+	def getBegin(self):
+		begin = self.event and self.event.getBeginTime()
+		if not begin:  # The recording starts with the margin, or the file was finished after the margin.
+			created = self.info.getInfo(self.service, iServiceInformation.sTimeCreate) if self.info else 0
+			if created and created > 0:
+				begin = created + config.recording.margin_before.value * 60
 			else:
-				string2 += ASCIItranslit[i]
+				begin = int(getmtime(self.path)) - config.recording.margin_after.value * 60 - self.getDuration()
+		return begin
 
+	def rename(self, data):
+		"""Returns True or the error as text."""
+		result = True
+		try:
+			self.rewriteMeta(data)
+			if config.plugins.seriesplugin.rename_file.value and seriesPlugin.refactor.getPattern("title"):
+				result = self.renameFiles(data)
+		except (OSError, UnicodeError) as err:
+			log.exception(_("Renaming failed"), self.path, err)
+			result = str(err)
+		return result
+
+	def rewriteMeta(self, data):  # Lines of the file: service reference, title, description, time, tags ...
+		path = f"{self.path}.meta" if self.path.endswith(".ts") else f"{self.path}.ts.meta"
+		if exists(path):
+			with open(path, encoding="utf-8", errors="surrogateescape") as fd:
+				lines = fd.read().split("\n")
 		else:
-			try:
-				char.encode('ascii', 'strict')
-				string2 += char
-			except Exception:
-				string2 += " "
-	return string2
+			title = basename(splitext(self.path)[0]) if isfile(self.path) else self.getName()
+			lines = ["", title, "", "", ""]
+		lines.extend([""] * (3 - len(lines)))
+		lines[1] = seriesPlugin.refactor.title(lines[1].rstrip(), data)
+		lines[2] = seriesPlugin.refactor.description(lines[2].rstrip(), data)
+		with open(path, "w", encoding="utf-8", errors="surrogateescape") as fd:
+			fd.write("\n".join(lines))
+
+	def renameFiles(self, data):
+		source = splitext(self.path)[0]
+		name = seriesPlugin.refactor.title(basename(source), data)
+		if config.plugins.seriesplugin.rename_legacy.value:
+			name = self.legacyEncode(name)
+		target = join(seriesPlugin.refactor.directory(dirname(source), data), name.replace("/", " "))
+		result = True
+		if target != source:
+			files = [x[len(source):] for x in glob(f"{escape(source)}.*")]
+			if config.plugins.seriesplugin.rename_existing_files.value:
+				while any(exists(f"{target}{x}") for x in files):
+					target += "_"
+			present = [f"{target}{x}" for x in files if exists(f"{target}{x}")]
+			if present:
+				result = f"{_('Skipping rename because file already exists')}\n{present[0]}\n\n{_('Can be configured within the setup')}"
+			else:
+				for extension in files:
+					log.debug("Rename", f"{source}{extension}", f"{target}{extension}")
+					rename(f"{source}{extension}", f"{target}{extension}")
+				self.path = f"{target}{splitext(self.path)[1]}"
+		return result
+
+	def legacyEncode(self, text):  # By Bin4ry
+		result = ""
+		for char in text:
+			code = ord(char)
+			if code < 33:
+				result += " "
+			elif code in ASCIItranslit:
+				result += ASCIItranslit[code].lower() if char.islower() else ASCIItranslit[code]
+			else:
+				result += char if char.isascii() else " "
+		return result
 
 
-def rename(servicepath, name, short, data):
-	# Episode data available
-	log.debug("rename:", data)
-	result = True
+class SeriesPluginRenamer:
+	"""Renames the selected recordings of the movie list."""
 
-	#MAYBE Check if it is already renamed?
-	try:
-		# Before renaming change content
-		rewriteMeta(servicepath, name, data)
-	except Exception as e:
-		log.exception("rewriteMeta:", str(e))
-		result = "rewriteMeta:" + str(e)
-
-	if config.plugins.seriesplugin.pattern_title.value and not config.plugins.seriesplugin.pattern_title.value == "Off":
-
-		if config.plugins.seriesplugin.rename_file.value is True:
-
-			try:
-				renameFiles(servicepath, name, data)
-			except Exception as e:
-				log.exception("renameFiles:", str(e))
-				result = "renameFiles:" + str(e)
-
-	return result
-
-
-# Adapted from MovieRetitle setTitleDescr
-def rewriteMeta(servicepath, name, data):
-	#TODO Use MetaSupport EitSupport classes from EMC ?
-	if servicepath.endswith(".ts"):
-		meta_file = servicepath + ".meta"
-	else:
-		meta_file = servicepath + ".ts.meta"
-
-	# Create new meta for ts files
-	if not os.path.exists(meta_file):
-		if os.path.isfile(servicepath):
-			_title = os.path.basename(os.path.splitext(servicepath)[0])
-		else:
-			_title = name
-		_sid = ""
-		_descr = ""
-		_time = ""
-		_tags = ""
-		metafile = open(meta_file, "w")
-		metafile.write("%s\n%s\n%s\n%s\n%s" % (_sid, _title, _descr, _time, _tags))
-		metafile.close()
-
-	if os.path.exists(meta_file):
-		metafile = open(meta_file, "r")
-		sid = metafile.readline()
-		oldtitle = metafile.readline().rstrip()
-		olddescr = metafile.readline().rstrip()
-		rest = metafile.read()
-		metafile.close()
-
-		if config.plugins.seriesplugin.pattern_title.value and not config.plugins.seriesplugin.pattern_title.value == "Off":
-			title = refactorTitle(oldtitle, data)
-		else:
-			title = oldtitle
-		log.debug("title", title)
-		if config.plugins.seriesplugin.pattern_description.value and not config.plugins.seriesplugin.pattern_description.value == "Off":
-			descr = refactorDescription(olddescr, data)
-		else:
-			descr = olddescr
-		log.debug("descr", descr)
-
-		metafile = open(meta_file, "w")
-		metafile.write("%s%s\n%s\n%s" % (sid, title, descr, rest))
-		metafile.close()
-	return True
-
-
-def renameFiles(servicepath, name, data):
-	log.debug("servicepath", servicepath)
-
-	path = os.path.dirname(servicepath)
-	file_name = os.path.basename(os.path.splitext(servicepath)[0])
-	log.debug("file_name", file_name)
-
-	log.debug("name     ", name)
-	# Refactor title
-	name = refactorTitle(file_name, data)
-	log.debug("name     ", name)
-	#if config.recording.ascii_filenames.value:
-	#	filename = ASCIItranslit.legacyEncode(filename)
-	if config.plugins.seriesplugin.rename_legacy.value:
-		name = newLegacyEncode(name)
-		log.debug("name     ", name)
-
-	src = os.path.join(path, file_name)
-	log.debug("servicepathSrc", src)
-
-	path = refactorDirectory(path, data)
-	dst = os.path.join(path, name)
-	log.debug("servicepathDst", dst)
-
-	return osrename(src, dst)
-
-
-def osrename(src, dst):
-	#Py3 for f in glob( escape(src) + "*" ):
-	glob_src = CompiledRegexpGlobEscape.sub("[\\1]", src)
-	log.debug("glob_src      ", glob_src)
-	for f in glob(glob_src + ".*"):
-		log.debug("servicepathRnm", f)
-		to = f.replace(src, dst)
-		log.debug("servicepathTo ", to)
-
-		if not os.path.exists(to):
-			try:
-				os.rename(f, to)
-			except OSError:
-				log.exception("rename error", f, to)
-		elif config.plugins.seriesplugin.rename_existing_files.value:
-			log.debug("Destination file already exists", to, " - Append '_'")
-			return osrename(src, dst + "_")
-		else:
-			log.warning(_("Skipping rename because file already exists") + "\n" + to + "\n\n" + _("Can be configured within the setup"))
-	return True
-
-
-#######################################################
-# Rename movies
-class SeriesPluginRenamer(object):
-	def __init__(self, session, services, *args, **kwargs):
-
-		log.info("SeriesPluginRenamer: services, service:", str(services))
-
-		if services and not isinstance(services, list):
-			services = [services]
-
-		self.services = services
-
-		self.data = []
+	def __init__(self, session, services):
+		self.services = [x.ref if isinstance(x, ServiceReference) else x for x in services]
+		self.errors = []
 		self.counter = 0
-
-		session.openWithCallback(
-			self.confirm,
-			MessageBox,
-			_("Do You want to start renaming?"),
-			MessageBox.TYPE_YESNO,
-			timeout=15,
-			default=True
-		)
+		self.remaining = 0
+		session.openWithCallback(self.confirm, MessageBox, _("Do You want to start renaming?"), MessageBox.TYPE_YESNO)
 
 	def confirm(self, confirmed):
-		if confirmed and self.services:
-			serviceHandler = eServiceCenter.getInstance()
+		if confirmed:
+			recordings = [Recording(x) for x in self.services if exists(x.getPath())]
+			self.remaining = len(recordings)
+			for recording in recordings:
+				seriesPlugin.getEpisode(boundFunction(self.renamerCallback, recording), recording.getName(), recording.getBegin(), recording.getChannel(), rename=True)
 
-			try:
-				for service in self.services:
-
-					seriesPlugin = getInstance()
-
-					if isinstance(service, eServiceReference):
-						service = service
-					elif isinstance(service, ServiceReference):
-						service = service.ref
-					else:
-						log.debug("Wrong instance")
-						continue
-
-					servicepath = service.getPath()
-
-					if not os.path.exists(servicepath):
-						log.debug("File not exists: " + servicepath)
-						continue
-
-					info = serviceHandler.info(service)
-					if not info:
-						log.debug("No info available: " + servicepath)
-						continue
-
-					short = ""
-					begin = None
-					end = None
-					duration = 0
-
-					event = info.getEvent(service)
-					if event:
-						name = event.getEventName() or ""
-						short = event.getShortDescription()
-						begin = event.getBeginTime()
-						duration = event.getDuration() or 0
-						end = begin + duration or 0
-						# We got the exact start times, no need for margin handling
-						log.debug("event")
-					else:
-						name = service.getName() or info.getName(service) or ""
-						if name[-2:] == 'ts':
-							name = name[:-2]
-						log.debug("not event")
-
-					if not begin:
-						begin = info.getInfo(service, iServiceInformation.sTimeCreate) or -1
-						if begin != -1:
-							end = begin + (info.getLength(service) or 0)
-						else:
-							end = os.path.getmtime(servicepath)
-							begin = end - (info.getLength(service) or 0)
-
-						#MAYBE we could also try to parse the filename
-						log.debug("We don't know the exact margins, we will assume the E2 default margins")
-						begin -= (int(config.recording.margin_before.value) * 60)
-						end += (int(config.recording.margin_after.value) * 60)
-
-					rec_ref_str = info.getInfoString(service, iServiceInformation.sServiceref)
-					#channel = ServiceReference(rec_ref_str).getServiceName()
-
-					log.debug("getEpisode:", name, begin, end, rec_ref_str)
-					seriesPlugin.getEpisode(
-							boundFunction(self.renamerCallback, servicepath, name, short),
-							name, begin, end, rec_ref_str, elapsed=True, block=True, rename=True
-						)
-
-			except Exception as e:
-				log.exception("Exception:", str(e))
-
-	def renamerCallback(self, servicepath, name, short, data=None):
-		log.debug("renamerCallback", name, data)
-
-		if data and isinstance(data, dict):
-			rename(servicepath, name, short, data)
-
-		elif data and isinstance(data, str):
-			msg = _("Failed: %s." % (str(data)))
-			log.debug(msg)
-			self.data.append(name + ": " + msg)
-
+	def renamerCallback(self, recording, data=None):
+		result = recording.rename(data) if isinstance(data, dict) else data or _("No data available")
+		if result is True:
+			self.counter += 1
 		else:
-			msg = _("No data available")
-			log.debug(msg)
-			self.data.append(name + ": " + msg)
-
-		self.counter = self.counter + 1
-
-		# Maybe there is a better way to avoid multiple Popups
-		from .SeriesPlugin import getInstance
-
-		instance = getInstance()
-
-		if instance.thread.empty() and instance.thread.finished():
-			if self.data:
-				msg = "SeriesPlugin:\n" + _("Record rename has been finished with %d errors:\n") % (len(self.data)) + "\n" + "\n".join(self.data)
-				log.warning(msg)
-
+			self.errors.append(f"{recording.getName()}: {_('Failed: %s.') % result}")
+		self.remaining -= 1
+		if self.remaining == 0:
+			if self.errors:
+				log.warning("\n".join(["SeriesPlugin:", _("Recordings that could not be renamed: %d") % len(self.errors), "", *self.errors]))
 			else:
-				if self.counter > 0:
-					msg = "SeriesPlugin:\n" + _("%d records renamed successfully") % (self.counter)
-					log.success(msg)
-
-			self.data = []
-			self.counter = 0
+				log.success(f"SeriesPlugin:\n{_('Renamed recordings: %d') % self.counter}")

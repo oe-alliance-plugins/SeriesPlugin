@@ -1,192 +1,85 @@
-# -*- coding: utf-8 -*-
-#######################################################################
-#
-#    Series Plugin for Enigma-2
-#    Coded by betonme (c) 2012 <glaserfrank(at)gmail.com>
-#    Support: http://www.i-have-a-dreambox.com/wbb2/thread.php?threadid=TBD
-#
-#    This program is free software; you can redistribute it and/or
-#    modify it under the terms of the GNU General Public License
-#    as published by the Free Software Foundation; either version 2
-#    of the License, or (at your option) any later version.
-#
-#    This program is distributed in the hope that it will be useful,
-#    but WITHOUT ANY WARRANTY; without even the implied warranty of
-#    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-#    GNU General Public License for more details.
-#
-#######################################################################
+# SeriesPlugin for Enigma2, (c) 2012 betonme and contributors
+# License: GPLv2 or later, see the file LICENSE
 
-import logging
-
-import sys
-import traceback
+from logging import DEBUG, Formatter, StreamHandler, getLogger
+from logging.handlers import RotatingFileHandler
+from sys import exc_info, stdout
+from threading import current_thread, main_thread
+from twisted.internet import reactor
 
 from Components.config import config
-
-from Tools.Notifications import AddPopup
 from Screens.MessageBox import MessageBox
-
-from threading import currentThread
-
-log = None
+from Tools.Notifications import AddPopup
 
 
 class Logger:
+	"""Writes to the shell and the log file as configured. success, warning, error and exception also show a popup."""
+
+	MAX_SIZE = 1024 * 1024  # The file is in /tmp, that is the memory of the receiver.
+
 	def __init__(self):
-		self.local_log = ""
-		self.local_log_enabled = False
-
-		self.instance = logging.getLogger("SeriesPlugin")
-		self.instance.setLevel(logging.DEBUG)
-
+		self.localLog = []
+		self.localLogEnabled = False
+		self.instance = getLogger("SeriesPlugin")
+		self.instance.setLevel(DEBUG)
+		self.instance.propagate = False
 		self.reinit()
 
 	def reinit(self):
-		self.instance.handlers = []
-
-		if not hasattr(config.plugins, "seriesplugin"):
-			return
+		for handler in self.instance.handlers[:]:
+			self.instance.removeHandler(handler)
+			handler.close()
 		if config.plugins.seriesplugin.debug_prints.value:
-			shandler = logging.StreamHandler(sys.stdout)
-			shandler.setLevel(logging.DEBUG)
-
-			sformatter = logging.Formatter('[%(name)s] %(levelname)s - %(message)s')
-			shandler.setFormatter(sformatter)
-
-			self.instance.addHandler(shandler)
-			self.instance.setLevel(logging.DEBUG)
-
+			self.addHandler(StreamHandler(stdout), "[%(name)s] %(levelname)s - %(message)s")
 		if config.plugins.seriesplugin.write_log.value:
-			fhandler = logging.FileHandler(config.plugins.seriesplugin.log_file.value)
-			fhandler.setLevel(logging.DEBUG)
+			try:
+				self.addHandler(RotatingFileHandler(config.plugins.seriesplugin.log_file.value, maxBytes=self.MAX_SIZE, backupCount=1, encoding="utf-8"), "%(asctime)s - %(levelname)s - %(message)s")
+			except OSError as err:
+				print(f"[SeriesPlugin] Error {err.errno}: Unable to write the log file! ({err.strerror})")
 
-			fformatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
-			fhandler.setFormatter(fformatter)
+	def addHandler(self, handler, layout):
+		handler.setFormatter(Formatter(layout))
+		self.instance.addHandler(handler)
 
-			self.instance.addHandler(fhandler)
-			self.instance.setLevel(logging.DEBUG)
-
-	def start(self):
-		# Start a temporary log, which will be removed after reading.
-		# Debug is not included
-		self.local_log = ""
-		self.local_log_enabled = True
-
-	def append(self, strargs):
-		if self.local_log_enabled:
-			self.local_log += "&#13;&#10;" + strargs
+	def start(self):  # Collects the messages of one lookup for the caller, without the debug messages.
+		self.localLog = []
+		self.localLogEnabled = True
 
 	def get(self):
-		self.local_log_enabled = False
-		return self.local_log
+		self.localLogEnabled = False
+		return "".join([f"&#13;&#10;{x}" for x in self.localLog])
 
-	def shutdown(self):
-		if self.instance:
-			self.instance.shutdown()
+	def write(self, function, args, popup=None, timeout=0, trace=False):
+		text = " ".join([str(x) for x in args])
+		if self.localLogEnabled and function != self.instance.debug:
+			self.localLog.append(text)
+		function("%s", text, exc_info=trace and exc_info()[0] is not None)
+		if popup is not None and timeout:
+			if current_thread() is main_thread():
+				self.showPopup(text, popup, timeout)
+			else:
+				reactor.callFromThread(self.showPopup, text, popup, timeout)
 
-	def success(self, *args):
-		strargs = " ".join([str(arg) for arg in args])
-
-		self.append(strargs)
-
-		if self.instance:
-			self.instance.info(strargs)
-
-		elif config.plugins.seriesplugin.debug_prints.value:
-			print(strargs)
-
-		if int(config.plugins.seriesplugin.popups_success_timeout.value) != 0:
-			if currentThread().getName() == 'MainThread':
-				AddPopup(
-						strargs,
-						MessageBox.TYPE_INFO,
-						int(config.plugins.seriesplugin.popups_success_timeout.value),
-						'SP_PopUp_ID_Success_' + strargs
-					)
-
-	def info(self, *args):
-		strargs = " ".join([str(arg) for arg in args])
-
-		self.append(strargs)
-
-		if self.instance:
-			self.instance.info(strargs)
-
-		elif config.plugins.seriesplugin.debug_prints.value:
-			print(strargs)
+	def showPopup(self, text, popup, timeout):
+		AddPopup(text, popup, timeout, f"SP_PopUp_ID_{popup}_{text}")
 
 	def debug(self, *args):
-		strargs = " ".join([str(arg) for arg in args])
+		self.write(self.instance.debug, args)
 
-		if self.instance:
-			self.instance.debug(strargs)
+	def info(self, *args):
+		self.write(self.instance.info, args)
 
-		elif config.plugins.seriesplugin.debug_prints.value:
-			print(strargs)
-
-		if sys.exc_info()[0]:
-			self.instance.debug(str(sys.exc_info()[0]))
-			self.instance.debug(str(traceback.format_exc()))
+	def success(self, *args):
+		self.write(self.instance.info, args, MessageBox.TYPE_INFO, config.plugins.seriesplugin.popups_success_timeout.value)
 
 	def warning(self, *args):
-		strargs = " ".join([str(arg) for arg in args])
-
-		self.append(strargs)
-
-		if self.instance:
-			self.instance.warning(strargs)
-
-		elif config.plugins.seriesplugin.debug_prints.value:
-			print(strargs)
-
-		if int(config.plugins.seriesplugin.popups_warning_timeout.value) != 0:
-			AddPopup(
-					strargs,
-					MessageBox.TYPE_WARNING,
-					int(config.plugins.seriesplugin.popups_warning_timeout.value),
-					'SP_PopUp_ID_Warning_' + strargs
-				)
+		self.write(self.instance.warning, args, MessageBox.TYPE_WARNING, config.plugins.seriesplugin.popups_warning_timeout.value)
 
 	def error(self, *args):
-		strargs = " ".join([str(arg) for arg in args])
-
-		self.append(strargs)
-
-		if self.instance:
-			self.instance.error(strargs)
-
-		elif config.plugins.seriesplugin.debug_prints.value:
-			print(strargs)
-
-		if int(config.plugins.seriesplugin.popups_error_timeout.value) != 0:
-			if currentThread().getName() == 'MainThread':
-				AddPopup(
-					strargs,
-					MessageBox.TYPE_ERROR,
-					int(config.plugins.seriesplugin.popups_error_timeout.value),
-					'SP_PopUp_ID_Error_' + strargs
-				)
+		self.write(self.instance.error, args, MessageBox.TYPE_ERROR, config.plugins.seriesplugin.popups_error_timeout.value)
 
 	def exception(self, *args):
-		strargs = " ".join([str(arg) for arg in args])
-
-		self.append(strargs)
-
-		if self.instance:
-			self.instance.exception(strargs)
-
-		elif config.plugins.seriesplugin.debug_prints.value:
-			print(strargs)
-
-		if int(config.plugins.seriesplugin.popups_error_timeout.value) != 0:
-			if currentThread().getName() == 'MainThread':
-				AddPopup(
-					strargs,
-					MessageBox.TYPE_ERROR,
-					int(config.plugins.seriesplugin.popups_error_timeout.value),
-					'SP_PopUp_ID_Exception_' + strargs
-				)
+		self.write(self.instance.error, args, MessageBox.TYPE_ERROR, config.plugins.seriesplugin.popups_error_timeout.value, trace=True)
 
 
 log = Logger()

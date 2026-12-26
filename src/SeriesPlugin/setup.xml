@@ -1,0 +1,51 @@
+<setupxml>
+	<setup key="SeriesPlugin" title="SeriesPlugin Setup">
+		<!-- The items before are added in SeriesPluginConfiguration.py, their choices are read from files. -->
+		<if conditional="config.plugins.seriesplugin.enabled.value">
+			<item level="0" text="Default season" description="Season when the SerienServer does not know it.">config.plugins.seriesplugin.default_season</item>
+			<item level="0" text="Default episode" description="Episode when the SerienServer does not know it.">config.plugins.seriesplugin.default_episode</item>
+			<item level="0" text="Remove characters" description="These characters are removed from the name, the description and the title.">config.plugins.seriesplugin.replace_chars</item>
+			<item level="0" text="Cut series title on dash" description="Only use the part before ' - ' of the series name.">config.plugins.seriesplugin.cut_series_title</item>
+			<item level="0" text="Recordings" />
+			<item level="0" text="Rename files" description="Also rename the files of a recording. When disabled, only the name in the movie list is changed.">config.plugins.seriesplugin.rename_file</item>
+			<item level="0" text="Use legacy filenames" description="Replace umlauts (ae, oe, ue) and other special characters in file names." conditional="config.plugins.seriesplugin.rename_file.value">config.plugins.seriesplugin.rename_legacy</item>
+			<item level="0" text="Append '_' if file exist" description="When disabled, a recording is not renamed if the new file already exists." conditional="config.plugins.seriesplugin.rename_file.value">config.plugins.seriesplugin.rename_existing_files</item>
+			<item level="0" text="Timers" />
+			<item level="0" text="AutoTimer independent mode" description="Regularly check all timers, also those that were not created by the AutoTimer plugin.">config.plugins.seriesplugin.autotimer_independent</item>
+			<item level="0" text="Check timer every x minutes" description="Time between two checks of the timer list." conditional="config.plugins.seriesplugin.autotimer_independent.value">config.plugins.seriesplugin.independent_cycle</item>
+			<item level="0" text="Check Timer for corresponding EPG events" description="Only look up timers that belong to an event in the EPG.">config.plugins.seriesplugin.timer_eit_check</item>
+			<item level="0" text="Add tag 'SeriesPlugin' to timer" description="Timers with this tag are not looked up again.">config.plugins.seriesplugin.timer_add_tag</item>
+			<item level="0" text="Search" />
+			<item level="0" text="Max time drift to match episode" description="Maximum difference in minutes between the start in the EPG and at the SerienServer.">config.plugins.seriesplugin.max_time_drift</item>
+			<item level="0" text="Title search depths" description="When nothing is found, search again without the last word, up to this number of times.">config.plugins.seriesplugin.search_depths</item>
+			<item level="0" text="Skip search if pattern matches" description="Do not search for names that already contain season and episode.">config.plugins.seriesplugin.skip_pattern_match</item>
+			<item level="0" text="Skip search during records" description="Do not search while a recording is running.">config.plugins.seriesplugin.skip_during_records</item>
+			<item level="0" text="Use local caching" description="Keep the answers of the SerienServer in the memory and do not ask twice.">config.plugins.seriesplugin.caching</item>
+			<item level="0" text="Cache expires after x hours" description="The SerienServer is asked again after this time. An unknown episode is asked again after two hours at the latest." conditional="config.plugins.seriesplugin.caching.value">config.plugins.seriesplugin.caching_expiration</item>
+			<item level="0" text="Menus" />
+			<item level="0" text="Show in info menu" description="Add an entry to the menu of the event information.">config.plugins.seriesplugin.menu_info</item>
+			<item level="0" text="Show in extensions menu" description="Add an entry to the extensions menu.">config.plugins.seriesplugin.menu_extensions</item>
+			<item level="0" text="Show in epg menu" description="The key for date and time in the EPG offers the series information as second choice.">config.plugins.seriesplugin.menu_epg</item>
+			<item level="0" text="Show in channel menu" description="Add an entry to the menu of the channel list.">config.plugins.seriesplugin.menu_channel</item>
+			<item level="0" text="Show Info in movie list menu" description="Add an entry with the series information to the menu of the movie list.">config.plugins.seriesplugin.menu_movie_info</item>
+			<item level="0" text="Show Rename in movie list menu" description="Add an entry to the menu of the movie list that renames the selected recordings.">config.plugins.seriesplugin.menu_movie_rename</item>
+			<item level="0" text="Check timer list from extension menu" description="Add an entry to the extensions menu that checks all timers at once.">config.plugins.seriesplugin.check_timer_list</item>
+			<item level="0" text="Messages" />
+			<item level="0" text="Timeout for Success Popups" description="Seconds until the message disappears. With 0 there is no message, with -1 it stays until it is closed.">config.plugins.seriesplugin.popups_success_timeout</item>
+			<item level="0" text="Timeout for Warnings Popups" description="Seconds until the message disappears. With 0 there is no message, with -1 it stays until it is closed.">config.plugins.seriesplugin.popups_warning_timeout</item>
+			<item level="0" text="Timeout for Error Popups" description="Seconds until the message disappears. With 0 there is no message, with -1 it stays until it is closed.">config.plugins.seriesplugin.popups_error_timeout</item>
+			<item level="0" text="SerienServer" />
+			<item level="0" text="SerienServer API" description="Use HTTP only when the encrypted connection does not work.">config.plugins.seriesplugin.serienserver_url</item>
+			<item level="0" text="Socket timeout" description="Seconds to wait for an answer. After two failures there are no requests for five minutes.">config.plugins.seriesplugin.socket_timeout</item>
+			<item level="0" text="Stop on ProtocolError" description="No more requests until the next restart when the SerienServer reports an error.">config.plugins.seriesplugin.stop_on_protocol_error</item>
+			<item level="0" text="Files" />
+			<item level="0" text="Channel matching file" description="File with the assignment of the channels.">config.plugins.seriesplugin.channel_file</item>
+			<item level="0" text="Episode pattern file" description="File with the patterns for names and descriptions.">config.plugins.seriesplugin.pattern_file</item>
+			<item level="0" text="Directory pattern file" description="File with the patterns for directories.">config.plugins.seriesplugin.pattern_file_directories</item>
+			<item level="0" text="Debug: Print debug messages (Shell)" description="Write the messages of the plugin to the log of the receiver.">config.plugins.seriesplugin.debug_prints</item>
+			<item level="0" text="Debug: Write Log" description="Write the messages of the plugin to a file of its own.">config.plugins.seriesplugin.write_log</item>
+			<item level="0" text="Debug: Log file path" description="Name and location of the log file." conditional="config.plugins.seriesplugin.write_log.value">config.plugins.seriesplugin.log_file</item>
+		</if>
+	</setup>
+	<setup key="SeriesPluginAliases" title="SeriesPlugin series names" />
+</setupxml>

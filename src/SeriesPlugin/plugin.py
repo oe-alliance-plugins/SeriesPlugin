@@ -1,428 +1,222 @@
-# -*- coding: utf-8 -*-
+# SeriesPlugin for Enigma2, (c) 2012 betonme and contributors
+# License: GPLv2 or later, see the file LICENSE
 
-# Localization
-from . import _
+from sys import modules
 
 from Components.config import config
-
-# Plugin
+from Components.PluginComponent import plugins
 from Plugins.Plugin import PluginDescriptor
 
-# Plugin internal
-from .SeriesPluginTimer import SeriesPluginTimer
-from .SeriesPluginInfoScreen import SeriesPluginInfoScreen
-from .SeriesPluginRenamer import SeriesPluginRenamer
-from .SeriesPluginIndependent import startIndependent, runIndependent
-from .SeriesPluginConfiguration import SeriesPluginConfiguration
-from .Logger import log
+from . import _
 
-from .spEPGSelection import SPEPGSelectionInit, SPEPGSelectionUndo
-from .spChannelContextMenu import SPChannelContextMenuInit, SPChannelContextMenuUndo
+# Only the settings and the menu entries are loaded with this file. The modules of the plugin are imported when they are
+# needed. AutoTimer and other plugins import the functions below, keep their names.
 
-
-#######################################################
-# Constants
 NAME = "SeriesPlugin"
-VERSION = "5.9.8"
-DESCRIPTION = _("SeriesPlugin")
 SHOWINFO = _("Show series info (SP)")
 RENAMESERIES = _("Rename serie(s) (SP)")
 CHECKTIMERS = _("Check timer list for series (SP)")
-SUPPORT = "http://bit.ly/seriespluginihad"
-DONATE = "http://bit.ly/seriespluginpaypal"
-TERMS = "http://www.serienserver.de"
-ABOUT = "\n  " + NAME + " " + VERSION + "\n\n" \
-				+ _("  (C) 2012 by betonme @ IHAD \n\n") \
-				+ _("  Terms: ") + TERMS + "\n\n" \
-				+ _("  {lookups:d} successful lookups.\n") \
-				+ _("  How much time have You saved?\n\n") \
-				+ _("  Support: ") + SUPPORT + "\n" \
-				+ _("  Feel free to donate. \n") \
-				+ _("  PayPal: ") + DONATE
-
-USER_AGENT = "Enigma2-" + NAME
-
-try:
-	from Components.SystemInfo import BoxInfo
-	DEVICE = BoxInfo.getItem("model")
-except ImportError:
-	DEVICE = ''
-
-REQUEST_PARAMETER = "?device=" + DEVICE + "&version=SP" + VERSION
-
-WHERE_EPGMENU = 'WHERE_EPGMENU'
-WHERE_CHANNELMENU = 'WHERE_CHANNELMENU'
 
 
-def buildURL(url):
-	if config.plugins.seriesplugin.proxy_url.value:
-		return config.plugins.seriesplugin.proxy_url.value + REQUEST_PARAMETER + "&url=" + url
-	else:
-		return url
+class SeriesPluginControl:
+	"""Keeps the menu entries and the regular check of the timers in step with the settings."""
+
+	def __init__(self):
+		self.epgMenu = None
+
+	def menus(self):
+		settings = config.plugins.seriesplugin
+		return (
+			(settings.menu_info, PluginDescriptor.WHERE_EVENTINFO, SHOWINFO, info),
+			(settings.menu_extensions, PluginDescriptor.WHERE_EXTENSIONSMENU, SHOWINFO, sp_extension),
+			(settings.check_timer_list, PluginDescriptor.WHERE_EXTENSIONSMENU, CHECKTIMERS, checkTimers),
+			(settings.menu_movie_info, PluginDescriptor.WHERE_MOVIELIST, SHOWINFO, movielist_info),
+			(settings.menu_movie_rename, PluginDescriptor.WHERE_MOVIELIST, RENAMESERIES, movielist_rename),
+			(settings.menu_channel, PluginDescriptor.WHERE_CHANNEL_CONTEXT_MENU, SHOWINFO, channel)
+		)
+
+	def isWanted(self, setting):
+		return config.plugins.seriesplugin.enabled.value and setting.value
+
+	def descriptor(self, where, name, function):
+		return PluginDescriptor(name=name, description=name, where=where, needsRestart=False, fnc=function)
+
+	def descriptors(self):
+		return [self.descriptor(where, name, function) for setting, where, name, function in self.menus() if self.isWanted(setting)]
+
+	def updateMenus(self):
+		for setting, where, name, function in self.menus():
+			if self.isWanted(setting):
+				addSeriesPlugin(where, name, function)
+			else:
+				removeSeriesPlugin(where, name)
+		self.updateEpgMenu()
+
+	def updateEpgMenu(self):
+		wanted = self.isWanted(config.plugins.seriesplugin.menu_epg)
+		if wanted and self.epgMenu is None:
+			from .EPGMenu import EPGMenu  # Not loaded while the entry is disabled.
+			self.epgMenu = EPGMenu()
+		if self.epgMenu:
+			self.epgMenu.enable(wanted)
+
+	def updateTimer(self):
+		settings = config.plugins.seriesplugin
+		if (settings.enabled.value and settings.autotimer_independent.value) or "Plugins.Extensions.SeriesPlugin.SeriesPluginTimer" in modules:
+			from .SeriesPluginTimer import seriesPluginTimer  # Not loaded while the plugin is not used.
+			seriesPluginTimer.applySettings()
+
+	def start(self):
+		self.updateEpgMenu()
+		self.updateTimer()
+
+	def applySettings(self, *args):  # Callback of the settings, also when they are cancelled.
+		from .SeriesPlugin import seriesPlugin  # Already loaded by the settings.
+		seriesPlugin.reset()
+		if config.plugins.seriesplugin.enabled.value:
+			seriesPlugin.channels.writeImporters()
+		self.updateMenus()
+		self.updateTimer()
+
+	def getLog(self):
+		from .Logger import log  # Only needed after an error.
+		return log
+
+	def call(self, function, *args, **kwargs):
+		"""Runs the function when the plugin is enabled. An error must not affect the caller, for example the AutoTimer."""
+		result = None
+		if config.plugins.seriesplugin.enabled.value:
+			try:
+				result = function(*args, **kwargs)
+			except Exception as err:
+				self.getLog().exception("SeriesPlugin:", repr(err))
+				result = str(err)
+		return result
+
+	def openInfo(self, session, service=None, event=None):
+		from .SeriesPluginInfoScreen import SeriesPluginInfoScreen  # Only loaded when it is opened.
+		session.open(SeriesPluginInfoScreen, service, event)
+
+	def renameRecordings(self, session, services):
+		from .SeriesPluginRenamer import SeriesPluginRenamer  # Only loaded when it is used.
+		SeriesPluginRenamer(session, services)
+
+	def renameTimers(self, timers, block=False, restore=False):
+		from .SeriesPluginTimer import seriesPluginTimer  # Only loaded when it is used.
+		return [seriesPluginTimer.getEpisode(x, block, restore) for x in timers]
+
+	def checkTimerList(self):
+		from .SeriesPluginTimer import seriesPluginTimer  # Only loaded when it is used.
+		seriesPluginTimer.checkTimerList()
+
+	def bareEpisode(self, *args):
+		from .SeriesPluginBare import seriesPluginBare  # Only loaded when it is used.
+		return seriesPluginBare.getEpisode(*args)
+
+	def bareResult(self):
+		from .SeriesPluginBare import seriesPluginBare  # Only loaded when it is used.
+		seriesPluginBare.showResult()
 
 
-#######################################################
-# Test
-def test(session=None):
-	# http://dm7080/autotimer
-	# http://www.unixtime.de/
-	try:
-		#from SeriesPluginBare import bareGetEpisode 	#future=True, today=False, elapsed=False
-		#bareGetEpisode("1:0:19:7C:6:85:FFFF0000:0:0:0:", "The Walking Dead", 1448740500, 1448745600, "Description", "/media/hdd/movie", True, False, False)
-		#bareGetEpisode("1:0:1:2F50:F1:270F:FFFF0000:0:0:0:", "Are You the One?", 1448923500, 1448926500, "Description", "/media/hdd/movie", False, False, True)
-		#bareGetEpisode("1:0:19:814D:14B:270F:FFFF0000:0:0:0:", "Bones", 1451416200, 1451416200, "Description", "/media/hdd/movie", False, True, False)
-		#sp = bareGetEpisode("1:0:19:2B66:437:66:FFFF0000:0:0:0:", "Bares für Rares", 1451311500, 1451311500, "Description", "/media/hdd/movie", False, True, False)
-		#sp = bareGetEpisode("1:0:19:7980:1C3:270F:FFFF0000:0:0:0:", "Offroad Survivors", 1451492100, 1451492100, "Description", "/media/hdd/movie", False, True, False)
-		#from Tools.Notifications import AddPopup
-		#from Screens.MessageBox import MessageBox
-		#AddPopup( sp[0], MessageBox.TYPE_INFO, 0, 'SP_PopUp_ID_Test' )
-
-		#TEST INFOSCREEN MOVIE
-		#	from enigma import eServiceReference
-			#service = eServiceReference(eServiceReference.idDVB, 0, "/media/hdd/movie/20151120 0139 - Pro7 HD - The 100.ts")
-			#service = eServiceReference(eServiceReference.idDVB, 0, "/media/hdd/movie/20151205 1625 - TNT Serie HD (S) - The Last Ship - Staffel 1.ts")
-			#service = eServiceReference(eServiceReference.idDVB, 0, "/media/hdd/movie/20151204 1825 - VIVA_COMEDY CENTRAL HD - Rules of Engagement.ts")
-		#	movielist_info(session, service)
-
-		#TEST AUTOTIMER
-		#from SeriesPluginBare import bareGetEpisode
-		#bareGetEpisode("1:0:1:2F50:F1:270F:FFFF0000:0:0:0:", "Are You the One", 1448751000, 1448754000, "Description", "/media/hdd/movie", False, False, True)
-		#bareGetEpisode("1:0:19:8150:14B:270F:FFFF0000:0:0:0:", "Dragons Auf zu neuen Ufern TEST_TO_BE_REMOVED", 1449390300, 1449393300, "Description", "/media/hdd/movie", False, False, True)
-		pass
-
-	except Exception as e:
-		log.exception(_("SeriesPlugin test exception ") + str(e))
-
-#######################################################
-# Start
+control = SeriesPluginControl()
 
 
-def start(reason, **kwargs):
-	if config.plugins.seriesplugin.enabled.value:
-		# Startup
-		if reason == 0:
-
-			#TEST AUTOTIMER
-			#test()
-			#if kwargs.has_key("session"):
-			#	session = kwargs["session"]
-			#	test(session)
-			#TESTEND
-
-			# Start on demand if it is requested
-			if config.plugins.seriesplugin.autotimer_independent.value:
-				startIndependent()
-
-		# Shutdown
-		elif reason == 1:
-			from .SeriesPlugin import resetInstance
-			resetInstance()
+def start(reason, session=None, **kwargs):
+	if reason == 0 and session:
+		control.start()
 
 
-#######################################################
-# Plugin configuration
 def setup(session, *args, **kwargs):
-	try:
-		session.open(SeriesPluginConfiguration)
-	except Exception as e:
-		log.exception(_("SeriesPlugin setup exception ") + str(e))
+	from .SeriesPluginConfiguration import SeriesPluginConfiguration  # Only loaded when the settings are opened.
+	session.openWithCallback(control.applySettings, SeriesPluginConfiguration)
 
 
-#######################################################
-# Event Info
+# Menu entries. Enigma2 compares plugins by their function, so every entry needs its own one.
+
+
 def info(session, service=None, event=None, *args, **kwargs):
-	if config.plugins.seriesplugin.enabled.value:
-		try:
-			session.open(SeriesPluginInfoScreen, service, event)
-		except Exception as e:
-			log.exception(_("SeriesPlugin info exception ") + str(e))
+	control.call(control.openInfo, session, service, event)
 
 
-#######################################################
-# Extensions menu
 def sp_extension(session, *args, **kwargs):
-	if config.plugins.seriesplugin.enabled.value:
-		try:
-			if session:
-				session.open(SeriesPluginInfoScreen)
-		except Exception as e:
-			log.exception(_("SeriesPlugin extension exception ") + str(e))
+	control.call(control.openInfo, session)
 
 
-#######################################################
-# Channel menu
 def channel(session, service=None, *args, **kwargs):
-	if config.plugins.seriesplugin.enabled.value:
-		try:
-			from enigma import eServiceCenter
-			info = eServiceCenter.getInstance().info(service)
-			event = info.getEvent(service)
-			session.open(SeriesPluginInfoScreen, service, event)
-		except Exception as e:
-			log.exception(_("SeriesPlugin extension exception ") + str(e))
+	control.call(control.openInfo, session, service)
 
 
-#######################################################
-# Timer
+def movielist_info(session, service, *args, **kwargs):
+	control.call(control.openInfo, session, service)
+
+
+def movielist_rename(session, service, services=None, *args, **kwargs):
+	services = services or [service]
+	control.call(control.renameRecordings, session, services if isinstance(services, list) else [services])
+
+
 def checkTimers(session, *args, **kwargs):
-	if config.plugins.seriesplugin.enabled.value:
-		runIndependent()
+	control.call(control.checkTimerList)
 
-# Call from timer list - not used yet
+
+# Functions for other plugins
 
 
 def showTimerInfo(session, timer, *args, **kwargs):
-	if config.plugins.seriesplugin.enabled.value:
-		from enigma import eEPGCache
-		try:
-			event = timer.eit and eEPGCache.getInstance().lookupEventId(timer.service_ref.ref, timer.eit)
-			session.open(SeriesPluginInfoScreen, timer.service_ref, event)
-		except Exception as e:
-			log.exception(_("SeriesPlugin info exception ") + str(e))
+	from enigma import eEPGCache  # Only needed here.
+	control.call(control.openInfo, session, timer.service_ref, timer.eit and eEPGCache.getInstance().lookupEventId(timer.service_ref.ref, timer.eit))
 
 
-#######################################################
-# Movielist menu rename
-def movielist_rename(session, service, services=None, *args, **kwargs):
-	if config.plugins.seriesplugin.enabled.value:
-		try:
-			if services:
-				if not isinstance(services, list):
-					services = [services]
-			else:
-				services = [service]
-			SeriesPluginRenamer(session, services)
-		except Exception as e:
-			log.exception(_("SeriesPlugin renamer exception ") + str(e))
-
-
-#######################################################
-# Movielist menu info
-def movielist_info(session, service, *args, **kwargs):
-	if config.plugins.seriesplugin.enabled.value:
-		try:
-			session.open(SeriesPluginInfoScreen, service)
-		except Exception as e:
-			log.exception(_("SeriesPlugin extension exception ") + str(e))
-
-
-#######################################################
-# Timer renaming
-
-# Synchronous call, blocks until we have the information
-def getSeasonEpisode4(service_ref, name, begin, end, description, path, returnData=False, *args, **kwargs):
-	if config.plugins.seriesplugin.enabled.value:
-		from .SeriesPluginBare import bareGetEpisode
-		try:
-			return bareGetEpisode(service_ref, name, begin, end, description, path, True, False, False, returnData)
-		except Exception as e:
-			log.exception("SeriesPlugin getSeasonEpisode4 exception " + str(e))
-			return str(e)
-
-
-def showResult(*args, **kwargs):
-	if config.plugins.seriesplugin.enabled.value:
-		from .SeriesPluginBare import bareShowResult
-		bareShowResult()
-
-
-# Call asynchronous
-# Can also be called from a timer list - not used yet
-def renameTimer(timer, *args, **kwargs):
-	if config.plugins.seriesplugin.enabled.value:
-		try:
-			spt = SeriesPluginTimer()
-			spt.getEpisode(timer)
-		except Exception as e:
-			log.exception(_("SeriesPlugin label exception ") + str(e))
+def renameTimer(timer, *args, **kwargs):  # Used by the AutoTimer, does not block.
+	control.call(control.renameTimers, [timer], False, True)
 
 
 def renameTimers(timers, *args, **kwargs):
-	if config.plugins.seriesplugin.enabled.value:
-		try:
-			spt = SeriesPluginTimer()
-			for timer in timers:
-				spt.getEpisode(timer)
-		except Exception as e:
-			log.exception(_("SeriesPlugin label exception ") + str(e))
+	control.call(control.renameTimers, timers)
 
 
-#######################################################
-# For compatibility reasons
+def getSeasonEpisode4(service_ref, name, begin, end, description, path, returnData=False, *args, **kwargs):  # Blocks until the answer is there.
+	return control.call(control.bareEpisode, service_ref, name, begin, description, path, returnData)
+
+
+def showResult(*args, **kwargs):
+	control.call(control.bareResult)
+
+
+# For compatibility with old plugins
+
+
 def modifyTimer(timer, *args, **kwargs):
-	if config.plugins.seriesplugin.enabled.value:
-		log.debug("SeriesPlugin modifyTimer is deprecated - Update Your AutoTimer!")
-		try:
-			spt = SeriesPluginTimer()
-			spt.getEpisode(timer)
-		except Exception as e:
-			log.exception(_("SeriesPlugin label exception ") + str(e))
+	renameTimer(timer)
 
 
-# For compatibility reasons
 def labelTimer(timer, *args, **kwargs):
-	if config.plugins.seriesplugin.enabled.value:
-		log.debug("SeriesPlugin labelTimer is deprecated - Update Your AutoTimer!")
-		try:
-			spt = SeriesPluginTimer()
-			spt.getEpisode(timer)
-		except Exception as e:
-			log.exception(_("SeriesPlugin label exception ") + str(e))
-
-# For compatibility reasons
+	renameTimer(timer)
 
 
 def getSeasonAndEpisode(timer, *args, **kwargs):
-	result = None
-	if config.plugins.seriesplugin.enabled.value:
-		log.debug("SeriesPlugin getSeasonAndEpisode is deprecated - Update Your AutoTimer!")
-		try:
-			spt = SeriesPluginTimer()
-			result = spt.getEpisode(timer, True)
-		except Exception as e:
-			log.exception(_("SeriesPlugin label exception ") + str(e))
-	return result
-
-# For compatibility reasons
+	result = control.call(control.renameTimers, [timer], True)
+	return result[0] if isinstance(result, list) else result
 
 
 def getSeasonEpisode(service_ref, name, begin, end, description, path, *args, **kwargs):
-	if config.plugins.seriesplugin.enabled.value:
-		log.debug("SeriesPlugin getSeasonEpisode is deprecated - Update Your AutoTimer!")
-		from .SeriesPluginBare import bareGetEpisode
-		try:
-			result = bareGetEpisode(service_ref, name, begin, end, description, path)
-			if result and isinstance(result, dict):
-				return (result[0], result[1], result[2])
-			else:
-				return str(result)
-		except Exception as e:
-			log.exception("SeriesPlugin getSeasonEpisode4 exception " + str(e))
-			return str(e)
-
-
-#######################################################
-# Plugin main function
-def Plugins(**kwargs):
-	descriptors = []
-
-	descriptors.append(PluginDescriptor(
-											name=NAME + " " + _("Setup"),
-											description=NAME + " " + _("Setup"),
-											where=PluginDescriptor.WHERE_PLUGINMENU,
-											fnc=setup,
-											icon="plugin.png",
-											needsRestart=False))
-
-	if config.plugins.seriesplugin.enabled.value:
-
-		descriptors.append(PluginDescriptor(
-													where=PluginDescriptor.WHERE_SESSIONSTART,
-													needsRestart=False,
-													fnc=start))
-
-		if config.plugins.seriesplugin.menu_info.value:
-			descriptors.append(PluginDescriptor(
-													name=SHOWINFO,
-													description=SHOWINFO,
-													where=PluginDescriptor.WHERE_EVENTINFO,
-													needsRestart=False,
-													fnc=info))
-
-		if config.plugins.seriesplugin.menu_extensions.value:
-			descriptors.append(PluginDescriptor(
-													name=SHOWINFO,
-													description=SHOWINFO,
-													where=PluginDescriptor.WHERE_EXTENSIONSMENU,
-													fnc=sp_extension,
-													needsRestart=False))
-
-		if config.plugins.seriesplugin.check_timer_list.value:
-			descriptors.append(PluginDescriptor(
-													name=CHECKTIMERS,
-													description=CHECKTIMERS,
-													where=PluginDescriptor.WHERE_EXTENSIONSMENU,
-													fnc=checkTimers,
-													needsRestart=False))
-
-		if config.plugins.seriesplugin.menu_movie_info.value:
-			descriptors.append(PluginDescriptor(
-													name=SHOWINFO,
-													description=SHOWINFO,
-													where=PluginDescriptor.WHERE_MOVIELIST,
-													fnc=movielist_info,
-													needsRestart=False))
-
-		if config.plugins.seriesplugin.menu_movie_rename.value:
-			descriptors.append(PluginDescriptor(
-													name=RENAMESERIES,
-													description=RENAMESERIES,
-													where=PluginDescriptor.WHERE_MOVIELIST,
-													fnc=movielist_rename,
-													needsRestart=False))
-
-		if config.plugins.seriesplugin.menu_channel.value:
-			try:
-				descriptors.append(PluginDescriptor(
-													name=SHOWINFO,
-													description=SHOWINFO,
-													where=PluginDescriptor.WHERE_CHANNEL_CONTEXT_MENU,
-													fnc=channel,
-													needsRestart=False))
-			except Exception:
-				addSeriesPlugin(WHERE_CHANNELMENU, SHOWINFO)
-
-		if config.plugins.seriesplugin.menu_epg.value:
-			addSeriesPlugin(WHERE_EPGMENU, SHOWINFO)
-
-	return descriptors
-
-#######################################################
-# Add / Remove menu functions
+	result = getSeasonEpisode4(service_ref, name, begin, end, description, path)
+	return result[:3] if isinstance(result, tuple) else result
 
 
 def addSeriesPlugin(menu, title, fnc=None):
-	# Add to menu
-	if (menu == WHERE_EPGMENU):
-		SPEPGSelectionInit()
-	elif (menu == WHERE_CHANNELMENU):
-		try:
-			addSeriesPlugin(PluginDescriptor.WHERE_CHANNEL_CONTEXT_MENU, SHOWINFO, fnc)
-		except Exception:
-			SPChannelContextMenuInit()
-	else:
-		from Components.PluginComponent import plugins
-		if plugins:
-			for p in plugins.getPlugins(where=menu):
-				if p.name == title:
-					# Plugin is already in menu
-					break
-			else:
-				# Plugin not in menu - add it
-				plugin = PluginDescriptor(
-																name=title,
-																description=title,
-																where=menu,
-																icon="plugin.png",
-																needsRestart=False,
-																fnc=fnc)
-				if menu in plugins.plugins:
-					plugins.plugins[menu].append(plugin)
+	if title not in [x.name for x in plugins.getPlugins(menu)]:
+		plugins.addPlugin(control.descriptor(menu, title, fnc))
 
 
 def removeSeriesPlugin(menu, title):
-	# Remove from menu
-	if (menu == WHERE_EPGMENU):
-		SPEPGSelectionUndo()
-	elif (menu == WHERE_CHANNELMENU):
-		try:
-			removeSeriesPlugin(PluginDescriptor.WHERE_CHANNEL_CONTEXT_MENU, SHOWINFO)
-		except Exception:
-			SPChannelContextMenuUndo()
-	else:
-		from Components.PluginComponent import plugins
-		if plugins:
-			for p in plugins.getPlugins(where=menu):
-				if p.name == title:
-					plugins.plugins[menu].remove(p)
-					break
+	for plugin in [x for x in plugins.getPlugins(menu) if x.name == title]:
+		plugins.removePlugin(plugin)
+
+
+def Plugins(**kwargs):
+	return [
+		PluginDescriptor(name=f"{NAME} {_('Setup')}", description=_("Find season, episode and title of series"), where=PluginDescriptor.WHERE_PLUGINMENU, needsRestart=False, icon="plugin.png", fnc=setup),
+		PluginDescriptor(where=PluginDescriptor.WHERE_SESSIONSTART, needsRestart=False, fnc=start),
+		*control.descriptors()
+	]
